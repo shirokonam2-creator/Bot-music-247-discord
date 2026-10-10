@@ -62,3 +62,31 @@ const commands = [
 ].map(command => command.toJSON());
 
 module.exports = { commands };
+  new SlashCommandBuilder()
+    .setName("volume")
+    .setDescription("Điều chỉnh âm lượng")
+    .addIntegerOption(option =>
+      option
+        .setName("level")
+        .setDescription("Mức âm lượng từ 1 đến 100")
+        .setMinValue(1)
+        .setMaxValue(100)
+        .setRequired(true)
+    ),
+
+  new SlashCommandBuilder()
+    .setName("makichhoatbottreo247")
+    .setDescription("Chủ bot kích hoạt chế độ giữ kết nối 24/7")
+    .addStringOption(option =>
+      option
+        .setName("ma_rieng_tu")
+        .setDescription("Mã kích hoạt riêng tư")
+        .setRequired(true)
+    ),
+
+  new SlashCommandBuilder()
+    .setName("thongtinbot")
+    .setDescription("Xem thông tin riêng tư của bot")
+].map(command => command.toJSON());
+
+module.exports = { commands };
