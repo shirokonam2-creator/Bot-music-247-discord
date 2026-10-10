@@ -1,0 +1,32 @@
+
+{
+  "lavalink": {
+    "host": "lavalink.railway.internal",
+    "port": 2333,
+    "password": "NHAP_MAT_KHAU_LAVALINK",
+    "secure": false,
+    "name": "lavalink",
+    "searchPlatform": "ytmsearch"
+  },
+  "settings": {
+    "maxBotSessions": 2
+  },
+  "security": {
+    "bot247Code": "TU_DAT_MA_BI_MAT_DAI_IT_NHAT_16_KY_TU"
+  },
+  "bots": [
+    {
+      "name": "Noxyr-01",
+      "token": "TOKEN_BOT_1",
+      "clientId": "APPLICATION_ID_BOT_1",
+      "ownerId": "1385620690886983720"
+    },
+    {
+      "name": "Noxyr-02",
+      "token": "TOKEN_BOT_2",
+      "clientId": "APPLICATION_ID_BOT_2",
+      "ownerId": "1385620690886983720"
+    }
+  ]
+}
+ 
