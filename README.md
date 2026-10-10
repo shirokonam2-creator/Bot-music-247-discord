@@ -2,13 +2,43 @@
 
 Bot nhạc Discord bằng Discord.js + Riffy + Lavalink v4. Hướng dẫn này dành cho GitHub + Railway, thao tác trên điện thoại Android.
 
-## Có gì trong bản khởi đầu?
+# Noxyr Clone
 
-- Slash commands: `/play`, `/pause`, `/resume`, `/skip`, `/stop`, `/queue`, `/volume`, `/panel`, `/ping`, `/admin`.
-- Bảng điều khiển có nút bấm.
-- Cấu hình và hàng chờ tách theo server Discord.
-- Kiểm tra quyền Manage Server/Administrator cho thao tác điều khiển.
-- Lavalink xử lý âm thanh; bot Discord là phần điều khiển.
+A custom multi-bot Discord music system built with
+Node.js, discord.js, Riffy and Lavalink.
+
+## Requirements
+
+- Node.js 20 or newer
+- Discord bot applications
+- A running Lavalink v4 server
+- Railway and GitHub accounts
+
+## Setup
+
+1. Copy `.env.example` values into Railway Variables.
+2. Configure BOT_TOKENS with each bot's name, token and clientId.
+3. Configure LAVALINK_HOST, LAVALINK_PORT and LAVALINK_PASSWORD.
+4. Set GUILD_ID to a test server ID for faster command registration.
+5. Deploy the repository on Railway.
+
+## Commands
+
+- /join
+- /play query
+- /pause
+- /resume
+- /skip
+- /stop
+- /queue
+- /volume level
+
+## Security
+
+Never commit real bot tokens or Lavalink passwords.
+
+This is an independently written project. It is not the
+official Noxyr source code.
 
 ## Quan trọng về nhiều bot/phòng thoại
 
