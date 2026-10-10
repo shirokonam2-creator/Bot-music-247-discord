@@ -1,4 +1,6 @@
 require("dotenv").config();
+const { REST, Routes } = require("discord.js");
+const { commands } = require("./commands");
 
 const {
   Client,
@@ -300,7 +302,43 @@ client.on(Events.InteractionCreate, async interaction => {
   }
 });
 
-client.login(process.env.DISCORD_TOKEN).catch(error => {
-  console.error("Không thể đăng nhập Discord:", error);
-  process.exit(1);
-});
+async function startBot() {
+  // Đăng ký slash commands trước khi đăng nhập bot
+  try {
+    const rest = new REST({ version: "10" })
+      .setToken(process.env.DISCORD_TOKEN);
+
+    console.log(`Đang đăng ký ${commands.length} slash commands...`);
+
+    if (process.env.GUILD_ID) {
+      await rest.put(
+        Routes.applicationGuildCommands(
+          process.env.CLIENT_ID,
+          process.env.GUILD_ID
+        ),
+        { body: commands }
+      );
+
+      console.log("✅ Đã đăng ký lệnh cho server:", process.env.GUILD_ID);
+    } else {
+      await rest.put(
+        Routes.applicationCommands(process.env.CLIENT_ID),
+        { body: commands }
+      );
+
+      console.log("✅ Đã đăng ký slash commands toàn cục.");
+    }
+  } catch (error) {
+    console.error("❌ Đăng ký slash commands thất bại:", error);
+  }
+
+  // Tiếp tục khởi động bot kể cả khi đăng ký lệnh thất bại
+  try {
+    await client.login(process.env.DISCORD_TOKEN);
+  } catch (error) {
+    console.error("Không thể đăng nhập Discord:", error);
+    process.exit(1);
+  }
+}
+
+startBot();
