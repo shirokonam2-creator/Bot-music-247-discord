@@ -42,6 +42,15 @@ function readBotSessions() {
         `Cấu hình bot thứ ${index + 1} thiếu name, token hoặc clientId.`
       );
     }
+    
+if (
+  typeof bot.ownerId !== "string" ||
+  !/^\d{17,20}$/.test(bot.ownerId)
+) {
+  throw new Error(
+    `Bot ${bot.name || index + 1} thiếu ownerId hợp lệ.`
+  );
+}
 
     if (seen.has(bot.clientId)) {
       throw new Error(
