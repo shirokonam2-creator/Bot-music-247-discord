@@ -1,5 +1,5 @@
 {
-  "name": "arizu-music-network",
+  "name": "[CODE]Arizu_CFM",
   "version": "1.0.0",
   "description": "Discord music bot with independent Lavalink sessions, buttons and permission checks",
   "main": "src/index.js",
