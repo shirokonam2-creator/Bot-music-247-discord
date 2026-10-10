@@ -23,3 +23,9 @@ function verifyPrivateCode(input) {
   return actualBuffer.length === expectedBuffer.length &&
     crypto.timingSafeEqual(actualBuffer, expectedBuffer);
 }
+const client = new Client({
+    intents: [
+      "Guilds",
+      "GuildVoiceStates"
+    ]
+  });
