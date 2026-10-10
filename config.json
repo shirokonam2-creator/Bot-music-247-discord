@@ -3,7 +3,7 @@
   "lavalink": {
     "host": "lavalink.railway.internal",
     "port": 2333,
-    "password": "NHAP_MAT_KHAU_LAVALINK",
+    "password": "[MEG]Hoshino_CFM",
     "secure": false,
     "name": "lavalink",
     "searchPlatform": "ytmsearch"
@@ -12,20 +12,20 @@
     "maxBotSessions": 2
   },
   "security": {
-    "bot247Code": "TU_DAT_MA_BI_MAT_DAI_IT_NHAT_16_KY_TU"
+    "bot247Code": "[MEG]Hoshino_CFM" 
   },
   "bots": [
     {
       "name": "Noxyr-01",
-      "token": "TOKEN_BOT_1",
+      "token": "Đã Ẩn {Bạn Không Có Quyền Để Xem}",
       "clientId": "APPLICATION_ID_BOT_1",
-      "ownerId": "1385620690886983720"
+      "ownerId": ""
     },
     {
       "name": "Noxyr-02",
-      "token": "TOKEN_BOT_2",
+      "token": "Đã Ẩn {Bạn Không có Quyền Để Xem}",
       "clientId": "APPLICATION_ID_BOT_2",
-      "ownerId": "1385620690886983720"
+      "ownerId": ""
     }
   ]
 }
