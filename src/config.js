@@ -6,7 +6,7 @@ const path = require("node:path");
 function readBotSessions() {
   const filePath = path.join(
     __dirname,
-    "bot",
+    "...",
     "bot.json"
   );
 
