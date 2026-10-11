@@ -16,3 +16,7 @@
     }
   ]
 }
+"settings": {
+  "maxBotSessions": 6
+  }
+}
