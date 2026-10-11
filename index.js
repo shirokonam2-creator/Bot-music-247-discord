@@ -1,4 +1,3 @@
-
 const {
   readBotSessions,
   readLavalinkConfig
@@ -18,7 +17,6 @@ async function main() {
     bots.push({ config, bot });
   }
 
-  // Đăng ký lệnh cho từng ứng dụng bot.
   for (const { config, bot } of bots) {
     try {
       await bot.registerCommands();
@@ -27,12 +25,10 @@ async function main() {
         `[${config.name}] Không đăng ký được lệnh:`,
         error.message
       );
-
       throw error;
     }
   }
 
-  // Đăng nhập từng bot độc lập.
   const results = await Promise.allSettled(
     bots.map(async ({ config, bot }) => {
       await bot.start();
