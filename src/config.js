@@ -1,32 +1,47 @@
-{
-  "lavalink": {
-    "host": "lavalink.railway.internal",
-    "port": 2333,
-    "passwordEnv": "LAVALINK_PASSWORD",
-    "secure": false,
-    "name": "Lavalink",
-    "searchPlatform": "ytmsearch"
-  },
-  "settings": {
-    "maxBotSessions": 6
-  },
-  "security": {
-    "bot247CodeEnv": "BOT_247_CODE"
-  },
-  "bots": [
-    {
-      "name": "[CODE]Hoshino_CFM",
-      "tokenEnv": "HOSHINO_TOKEN",
-      "clientId": "1553582740086202379",
-      "ownerId": "1385620690886983720",
-      "guildId": "1549020445288825033"
-    },
-    {
-      "name": "[MEG]Shiroko",
-      "tokenEnv": "SHIROKO_TOKEN",
-      "clientId": "1558493350607458404",
-      "ownerId": "1385620690886983720",
-      "guildId": "1549020445288825033"
-    }
-  ]
+require("dotenv").config();
+
+function readLavalinkConfig() {
+  const host = process.env.LAVALINK_HOST;
+  const port = Number(process.env.LAVALINK_PORT || 2333);
+  const password = process.env.LAVALINK_PASSWORD;
+
+  const secure =
+    String(process.env.LAVALINK_SECURE || "false")
+      .toLowerCase() === "true";
+
+  const name = process.env.LAVALINK_NAME || "Main";
+
+  const searchPlatform =
+    process.env.SEARCH_PLATFORM || "ytmsearch";
+
+  if (!host) {
+    throw new Error(
+      "Thiếu LAVALINK_HOST trong Railway Variables."
+    );
+  }
+
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(
+      "LAVALINK_PORT phải là số từ 1 đến 65535."
+    );
+  }
+
+  if (!password) {
+    throw new Error(
+      "Thiếu LAVALINK_PASSWORD trong Railway Variables."
+    );
+  }
+
+  return {
+    host,
+    port,
+    password,
+    secure,
+    name,
+    searchPlatform
+  };
 }
+
+module.exports = {
+  readLavalinkConfig
+};
