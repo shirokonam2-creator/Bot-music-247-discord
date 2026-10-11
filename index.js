@@ -5,52 +5,55 @@ const { readLavalinkConfig } = require("./src/config");
 const { createBot } = require("./src/botFactory");
 
 async function main() {
-  try {
-    // Đọc danh sách bot từ bot.json thông qua readBotSessions.js
-    const botSessions = readBotSessions();
+  let sessions;
 
-    // Đọc cấu hình Lavalink riêng từ Railway Variables
+  try {
+    sessions = readBotSessions();
     const lavalinkConfig = readLavalinkConfig();
 
-    console.log(`Đã đọc ${botSessions.length} cấu hình bot.`);
+    console.log(`Đã đọc cấu hình ${sessions.length} bot.`);
     console.log("Đã đọc cấu hình Lavalink.");
 
-    const runningBots = [];
+    const bots = sessions.map(session => ({
+      session,
+      instance: createBot(session, lavalinkConfig)
+    }));
 
-    for (const session of botSessions) {
-      console.log(`Đang khởi động bot: ${session.name}`);
+    const results = await Promise.allSettled(
+      bots.map(async ({ session, instance }) => {
+        console.log(`[${session.name}] Đang đăng ký lệnh...`);
 
-      try {
-        const bot = createBot(session, lavalinkConfig);
-        runningBots.push(bot);
-      } catch (error) {
-        console.error(
-          `Không thể khởi tạo bot ${session.name}:`,
-          error.message
-        );
-      }
-    }
+        await instance.registerCommands();
 
-    if (runningBots.length === 0) {
-      throw new Error(
-        "Không có bot nào được khởi tạo. Hãy kiểm tra src/botFactory.js."
-      );
-    }
+        console.log(`[${session.name}] Đang đăng nhập Discord...`);
 
-    await Promise.all(
-      runningBots.map(async (bot) => {
-        try {
-          await bot.login(bot.token);
-        } catch (error) {
-          console.error(
-            `Đăng nhập bot thất bại (${bot.user?.tag || "chưa xác định"}):`,
-            error.message
-          );
-        }
+        await instance.start();
       })
     );
 
-    console.log("Đã hoàn tất quá trình khởi chạy các bot.");
+    let successCount = 0;
+
+    results.forEach((result, index) => {
+      const name = bots[index].session.name;
+
+      if (result.status === "fulfilled") {
+        successCount++;
+        console.log(`[${name}] Đã đăng nhập thành công.`);
+      } else {
+        console.error(
+          `[${name}] Khởi động thất bại:`,
+          result.reason?.message || result.reason
+        );
+      }
+    });
+
+    console.log(`Kết quả: ${successCount}/${bots.length} bot đăng nhập thành công.`);
+
+    if (successCount === 0) {
+      throw new Error(
+        "Không bot nào đăng nhập thành công. Hãy kiểm tra log phía trên."
+      );
+    }
   } catch (error) {
     console.error("LỖI KHỞI ĐỘNG:", error.message);
     process.exitCode = 1;
