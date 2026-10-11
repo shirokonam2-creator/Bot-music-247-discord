@@ -1,4 +1,3 @@
-
 const { SlashCommandBuilder } = require("discord.js");
 
 const commands = [
@@ -70,4 +69,3 @@ const commands = [
 module.exports = {
   commands: commands.map(command => command.toJSON())
 };
- 
