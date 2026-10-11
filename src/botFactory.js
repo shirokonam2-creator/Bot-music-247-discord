@@ -1,4 +1,3 @@
-
 const {
   Client,
   Events,
@@ -15,7 +14,6 @@ function createBot(botConfig, lavalinkConfig) {
     intents: ["Guilds", "GuildVoiceStates"]
   });
 
-  // Lưu trạng thái 24/7 trong bộ nhớ của từng bot.
   const afk247Guilds = new Set();
 
   function isBotOwner(userId) {
@@ -55,7 +53,9 @@ function createBot(botConfig, lavalinkConfig) {
     ],
     {
       send(payload) {
-        const guild = client.guilds.cache.get(payload.d.guild_id);
+        const guild = client.guilds.cache.get(
+          payload.d.guild_id
+        );
 
         if (guild) {
           guild.shard.send(payload);
@@ -66,7 +66,6 @@ function createBot(botConfig, lavalinkConfig) {
     }
   );
 
-  // Chuyển các sự kiện Gateway cho Riffy.
   client.on("raw", packet => {
     client.riffy.updateVoiceState(packet);
   });
@@ -80,7 +79,9 @@ function createBot(botConfig, lavalinkConfig) {
   });
 
   client.riffy.on("nodeConnect", node => {
-    console.log(`[${botConfig.name}] Lavalink đã kết nối: ${node.name}`);
+    console.log(
+      `[${botConfig.name}] Lavalink đã kết nối: ${node.name}`
+    );
   });
 
   client.riffy.on("nodeError", (node, error) => {
@@ -92,12 +93,17 @@ function createBot(botConfig, lavalinkConfig) {
 
   client.riffy.on("trackStart", (player, track) => {
     console.log(
-      `[${botConfig.name}] Đang phát: ${track.info?.title || "Không rõ"}`
+      `[${botConfig.name}] Đang phát: ${
+        track.info?.title || "Không rõ"
+      }`
     );
   });
 
   client.riffy.on("trackError", (player, error) => {
-    console.error(`[${botConfig.name}] Lỗi phát nhạc:`, error);
+    console.error(
+      `[${botConfig.name}] Lỗi phát nhạc:`,
+      error
+    );
   });
 
   client.riffy.on("queueEnd", player => {
@@ -111,7 +117,10 @@ function createBot(botConfig, lavalinkConfig) {
     try {
       player.destroy();
     } catch (error) {
-      console.error("Không thể ngắt player:", error.message);
+      console.error(
+        "Không thể ngắt player:",
+        error.message
+      );
     }
   });
 
@@ -151,24 +160,29 @@ function createBot(botConfig, lavalinkConfig) {
 
     const commandName = interaction.commandName;
 
-    // Chỉ chủ bot được dùng các lệnh riêng tư.
+    const privateCommands = [
+      "makichhoatbottreo247",
+      "tatbottreo247",
+      "thongtinbot"
+    ];
+
     if (
-      commandName === "makichhoatbottreo247" ||
-      commandName === "tatbottreo247" ||
-      commandName === "thongtinbot"
+      privateCommands.includes(commandName) &&
+      !isBotOwner(interaction.user.id)
     ) {
-      if (!isBotOwner(interaction.user.id)) {
-        await interaction.reply({
-          content: "Bạn không có quyền sử dụng lệnh riêng tư này.",
-          ephemeral: true
-        });
-        return;
-      }
+      await interaction.reply({
+        content: "Bạn không có quyền sử dụng lệnh riêng tư này.",
+        ephemeral: true
+      });
+      return;
     }
 
-    // Kích hoạt chế độ 24/7.
+    // Bật chế độ giữ kết nối 24/7.
     if (commandName === "makichhoatbottreo247") {
-      const code = interaction.options.getString("ma_rieng_tu", true);
+      const code = interaction.options.getString(
+        "ma_rieng_tu",
+        true
+      );
 
       if (!verifyPrivateCode(code)) {
         await interaction.reply({
@@ -211,7 +225,7 @@ function createBot(botConfig, lavalinkConfig) {
       return;
     }
 
-    // Tắt chế độ 24/7 và rời phòng thoại.
+    // Tắt chế độ 24/7.
     if (commandName === "tatbottreo247") {
       afk247Guilds.delete(interaction.guildId);
 
@@ -221,7 +235,10 @@ function createBot(botConfig, lavalinkConfig) {
         try {
           player.destroy();
         } catch (error) {
-          console.error("Lỗi ngắt kết nối:", error.message);
+          console.error(
+            "Lỗi ngắt kết nối:",
+            error.message
+          );
         }
       }
 
@@ -233,7 +250,7 @@ function createBot(botConfig, lavalinkConfig) {
       return;
     }
 
-    // Thông tin riêng tư, không tiết lộ token hoặc mã bí mật.
+    // Thông tin bot riêng tư.
     if (commandName === "thongtinbot") {
       const player = getPlayer(interaction.guildId);
       const nodeCount = client.riffy.nodes?.size ?? "Không rõ";
@@ -245,8 +262,14 @@ function createBot(botConfig, lavalinkConfig) {
           `• Trạng thái Discord: ${client.isReady() ? "Online" : "Offline"}`,
           `• Server hiện tại: ${interaction.guild.name}`,
           `• Lavalink node: ${nodeCount}`,
-          `• Phòng thoại: ${voiceChannelId ? `<#${voiceChannelId}>` : "Chưa kết nối"}`,
-          `• Chế độ 24/7: ${afk247Guilds.has(interaction.guildId) ? "Đang bật" : "Đang tắt"}`
+          `• Phòng thoại: ${
+            voiceChannelId ? `<#${voiceChannelId}>` : "Chưa kết nối"
+          }`,
+          `• Chế độ 24/7: ${
+            afk247Guilds.has(interaction.guildId)
+              ? "Đang bật"
+              : "Đang tắt"
+          }`
         ].join("\n"),
         ephemeral: true
       });
@@ -254,7 +277,6 @@ function createBot(botConfig, lavalinkConfig) {
       return;
     }
 
-    // Các lệnh nhạc cần người dùng ở trong phòng thoại.
     const voiceChannel = getVoiceChannel(interaction);
 
     if (!voiceChannel) {
@@ -267,12 +289,15 @@ function createBot(botConfig, lavalinkConfig) {
 
     let player = getPlayer(interaction.guildId);
 
+    // Cho bot vào phòng thoại.
     if (commandName === "join") {
       try {
-        player = ensurePlayer(interaction, voiceChannel);
+        ensurePlayer(interaction, voiceChannel);
 
         await interaction.reply({
-          content: `Đã yêu cầu **${botConfig.name}** vào **${voiceChannel.name}**.`,
+          content:
+            `Đã yêu cầu **${botConfig.name}** vào ` +
+            `**${voiceChannel.name}**.`,
           ephemeral: true
         });
       } catch (error) {
@@ -287,8 +312,12 @@ function createBot(botConfig, lavalinkConfig) {
       return;
     }
 
+    // Phát nhạc bằng tên hoặc URL.
     if (commandName === "play") {
-      const query = interaction.options.getString("query", true);
+      const query = interaction.options.getString(
+        "query",
+        true
+      );
 
       await interaction.deferReply();
 
@@ -302,13 +331,21 @@ function createBot(botConfig, lavalinkConfig) {
 
         const { loadType, tracks, playlistInfo } = result;
 
-        if (!tracks || tracks.length === 0 || loadType === "empty") {
-          await interaction.editReply("Không tìm thấy bài hát phù hợp.");
+        if (
+          !tracks ||
+          tracks.length === 0 ||
+          loadType === "empty"
+        ) {
+          await interaction.editReply(
+            "Không tìm thấy bài hát phù hợp."
+          );
           return;
         }
 
         if (loadType === "error") {
-          await interaction.editReply("Lavalink không thể tải bài hát này.");
+          await interaction.editReply(
+            "Lavalink không thể tải bài hát này."
+          );
           return;
         }
 
@@ -322,14 +359,16 @@ function createBot(botConfig, lavalinkConfig) {
           }
 
           await interaction.editReply(
-            `Đã thêm playlist **${playlistInfo?.name || "Playlist"}** ` +
-            `(${tracks.length} bài) vào hàng đợi.`
+            `Đã thêm playlist **${
+              playlistInfo?.name || "Playlist"
+            }** (${tracks.length} bài) vào hàng đợi.`
           );
 
           return;
         }
 
         const track = tracks[0];
+
         player.queue.add(track);
 
         if (!player.playing && !player.paused) {
@@ -358,6 +397,7 @@ function createBot(botConfig, lavalinkConfig) {
       return;
     }
 
+    // Tạm dừng.
     if (commandName === "pause") {
       if (!player.playing) {
         await interaction.reply({
@@ -372,12 +412,14 @@ function createBot(botConfig, lavalinkConfig) {
       return;
     }
 
+    // Tiếp tục.
     if (commandName === "resume") {
       player.pause(false);
       await interaction.reply("Đã yêu cầu tiếp tục phát nhạc.");
       return;
     }
 
+    // Bỏ qua bài.
     if (commandName === "skip") {
       if (!player.playing) {
         await interaction.reply({
@@ -392,41 +434,56 @@ function createBot(botConfig, lavalinkConfig) {
       return;
     }
 
+    // Dừng và xóa hàng đợi.
     if (commandName === "stop") {
       player.queue.clear();
       afk247Guilds.delete(interaction.guildId);
       player.destroy();
 
-      await interaction.reply("Đã dừng nhạc, xóa hàng đợi và ngắt kết nối.");
+      await interaction.reply(
+        "Đã dừng nhạc, xóa hàng đợi và ngắt kết nối."
+      );
       return;
     }
 
+    // Xem hàng đợi.
     if (commandName === "queue") {
       const tracks = player.queue?.tracks || player.queue || [];
       const items = Array.from(tracks).slice(0, 10);
 
       if (items.length === 0) {
-        await interaction.reply("Hàng đợi hiện đang trống.");
+        await interaction.reply(
+          "Hàng đợi hiện đang trống."
+        );
         return;
       }
 
       const list = items.map((track, index) => {
-        return `${index + 1}. ${track.info?.title || "Không rõ tên"}`;
+        return `${index + 1}. ${
+          track.info?.title || "Không rõ tên"
+        }`;
       });
 
       await interaction.reply({
         content: `**Hàng đợi nhạc**\n${list.join("\n")}`,
         ephemeral: true
       });
+
       return;
     }
 
+    // Điều chỉnh âm lượng.
     if (commandName === "volume") {
-      const level = interaction.options.getInteger("level", true);
+      const level = interaction.options.getInteger(
+        "level",
+        true
+      );
 
       player.setVolume(level);
 
-      await interaction.reply(`Đã đặt âm lượng thành **${level}%**.`);
+      await interaction.reply(
+        `Đã đặt âm lượng thành **${level}%**.`
+      );
     }
   }
 
@@ -434,7 +491,10 @@ function createBot(botConfig, lavalinkConfig) {
     try {
       await handleInteraction(interaction);
     } catch (error) {
-      console.error(`[${botConfig.name}] Lỗi xử lý lệnh:`, error);
+      console.error(
+        `[${botConfig.name}] Lỗi xử lý lệnh:`,
+        error
+      );
 
       const message = {
         content: "Đã xảy ra lỗi. Hãy kiểm tra log Railway.",
@@ -452,14 +512,21 @@ function createBot(botConfig, lavalinkConfig) {
   });
 
   async function registerCommands() {
-    const rest = new REST({ version: "10" }).setToken(botConfig.token);
-    const guildId = process.env.GUILD_ID;
+    const rest = new REST({ version: "10" })
+      .setToken(botConfig.token);
+
+    const guildId = botConfig.guildId || process.env.GUILD_ID;
 
     const route = guildId
-      ? Routes.applicationGuildCommands(botConfig.clientId, guildId)
+      ? Routes.applicationGuildCommands(
+          botConfig.clientId,
+          guildId
+        )
       : Routes.applicationCommands(botConfig.clientId);
 
-    await rest.put(route, { body: commands });
+    await rest.put(route, {
+      body: commands
+    });
 
     console.log(
       `[${botConfig.name}] Đã đăng ký ${commands.length} lệnh ` +
@@ -475,4 +542,3 @@ function createBot(botConfig, lavalinkConfig) {
 }
 
 module.exports = { createBot };
- 
