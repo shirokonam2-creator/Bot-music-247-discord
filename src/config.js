@@ -11,7 +11,9 @@ function readBotSessions() {
   );
 
   if (!fs.existsSync(filePath)) {
-    throw new Error("Không tìm thấy src/bot/bot.json");
+    throw new Error(
+      "Không tìm thấy file src/bot/bot.json"
+    );
   }
 
   const config = JSON.parse(
@@ -19,7 +21,9 @@ function readBotSessions() {
   );
 
   if (!Array.isArray(config.bots) || config.bots.length === 0) {
-    throw new Error('bot.json phải có mảng "bots".');
+    throw new Error(
+      'bot.json phải chứa mảng "bots".'
+    );
   }
 
   const max = Number(
@@ -35,9 +39,10 @@ function readBotSessions() {
   const ids = new Set();
 
   return config.bots.map((bot, index) => {
-    const token =
-      bot.token ||
-      (bot.tokenEnv ? process.env[bot.tokenEnv] : "");
+    const token = bot.token ||
+      (bot.tokenEnv
+        ? process.env[bot.tokenEnv]
+        : "");
 
     if (
       !bot.name ||
@@ -47,7 +52,7 @@ function readBotSessions() {
       !/^\d{17,20}$/.test(String(bot.guildId || ""))
     ) {
       throw new Error(
-        `Bot thứ ${index + 1} thiếu hoặc sai cấu hình.`
+        `Bot thứ ${index + 1} thiếu thông tin hoặc token.`
       );
     }
 
@@ -71,12 +76,8 @@ function readLavalinkConfig() {
 
   if (!host || !password) {
     throw new Error(
-      "Railway thiếu LAVALINK_HOST hoặc LAVALINK_PASSWORD."
+      "Thiếu LAVALINK_HOST hoặc LAVALINK_PASSWORD trên Railway."
     );
-  }
-
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error("LAVALINK_PORT không hợp lệ.");
   }
 
   return {
