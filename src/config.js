@@ -4,109 +4,62 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 function readBotSessions() {
-  const configPath = path.join(__dirname, "bot", "bot.json");
-  let sessions;
-  let fileSettings = {};
+  const filePath = path.join(
+    __dirname,
+    "bot",
+    "bot.json"
+  );
 
-  if (fs.existsSync(configPath)) {
-    let fileConfig;
-
-    try {
-      fileConfig = JSON.parse(
-        fs.readFileSync(configPath, "utf8")
-      );
-    } catch (error) {
-      throw new Error(
-        `Không đọc được src/bot/bot.json: ${error.message}`
-      );
-    }
-
-    if (!fileConfig || !Array.isArray(fileConfig.bots)) {
-      throw new Error(
-        'src/bot/bot.json phải có thuộc tính "bots" là một mảng.'
-      );
-    }
-
-    sessions = fileConfig.bots;
-    fileSettings = fileConfig.settings || {};
-  } else {
-    try {
-      sessions = JSON.parse(process.env.BOT_TOKENS || "[]");
-    } catch {
-      throw new Error("BOT_TOKENS phải là JSON hợp lệ.");
-    }
+  if (!fs.existsSync(filePath)) {
+    throw new Error("Không tìm thấy src/bot/bot.json");
   }
 
-  if (!Array.isArray(sessions) || sessions.length === 0) {
-    throw new Error(
-      "Chưa cấu hình bot trong src/bot/bot.json."
-    );
+  const config = JSON.parse(
+    fs.readFileSync(filePath, "utf8")
+  );
+
+  if (!Array.isArray(config.bots) || config.bots.length === 0) {
+    throw new Error('bot.json phải có mảng "bots".');
   }
 
   const max = Number(
     process.env.MAX_BOT_SESSIONS ||
-    fileSettings.maxBotSessions ||
+    config.settings?.maxBotSessions ||
     10
   );
 
-  if (!Number.isInteger(max) || max < 1) {
-    throw new Error(
-      "MAX_BOT_SESSIONS phải là số nguyên dương."
-    );
+  if (config.bots.length > max) {
+    throw new Error(`Số bot vượt giới hạn ${max}.`);
   }
 
-  if (sessions.length > max) {
-    throw new Error(
-      `Có ${sessions.length} bot nhưng giới hạn là ${max}.`
-    );
-  }
+  const ids = new Set();
 
-  const seen = new Set();
-
-  return sessions.map((bot, index) => {
-    const label = bot?.name || `Bot ${index + 1}`;
-
+  return config.bots.map((bot, index) => {
     const token =
-      typeof bot?.token === "string" && bot.token.trim()
-        ? bot.token.trim()
-        : bot?.tokenEnv
-          ? process.env[bot.tokenEnv]
-          : "";
+      bot.token ||
+      (bot.tokenEnv ? process.env[bot.tokenEnv] : "");
 
     if (
-      !bot ||
-      typeof bot.name !== "string" ||
-      !bot.name.trim() ||
-      typeof token !== "string" ||
-      !token.trim() ||
-      typeof bot.clientId !== "string" ||
-      !/^\d{17,20}$/.test(bot.clientId.trim()) ||
-      typeof bot.ownerId !== "string" ||
-      !/^\d{17,20}$/.test(bot.ownerId.trim()) ||
-      typeof bot.guildId !== "string" ||
-      !/^\d{17,20}$/.test(bot.guildId.trim())
+      !bot.name ||
+      !token ||
+      !/^\d{17,20}$/.test(String(bot.clientId || "")) ||
+      !/^\d{17,20}$/.test(String(bot.ownerId || "")) ||
+      !/^\d{17,20}$/.test(String(bot.guildId || ""))
     ) {
       throw new Error(
-        `${label}: cần name, token (hoặc tokenEnv), ` +
-        "clientId, ownerId và guildId hợp lệ."
+        `Bot thứ ${index + 1} thiếu hoặc sai cấu hình.`
       );
     }
 
-    if (seen.has(bot.clientId.trim())) {
-      throw new Error(
-        `clientId bị trùng: ${bot.clientId}`
-      );
+    if (ids.has(bot.clientId)) {
+      throw new Error(`clientId bị trùng: ${bot.clientId}`);
     }
 
-    seen.add(bot.clientId.trim());
+    ids.add(bot.clientId);
 
     return {
       ...bot,
-      name: bot.name.trim(),
-      token: token.trim(),
-      clientId: bot.clientId.trim(),
-      ownerId: bot.ownerId.trim(),
-      guildId: bot.guildId.trim()
+      token: token.trim()
     };
   });
 }
@@ -118,15 +71,11 @@ function readLavalinkConfig() {
 
   if (!host || !password) {
     throw new Error(
-      "Thiếu LAVALINK_HOST hoặc LAVALINK_PASSWORD."
+      "Railway thiếu LAVALINK_HOST hoặc LAVALINK_PASSWORD."
     );
   }
 
-  if (
-    !Number.isInteger(port) ||
-    port < 1 ||
-    port > 65535
-  ) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("LAVALINK_PORT không hợp lệ.");
   }
 
@@ -136,8 +85,7 @@ function readLavalinkConfig() {
     port,
     secure: process.env.LAVALINK_SECURE === "true",
     name: process.env.LAVALINK_NAME || "Main",
-    searchPlatform:
-      process.env.SEARCH_PLATFORM || "ytmsearch"
+    searchPlatform: process.env.SEARCH_PLATFORM || "ytmsearch"
   };
 }
 
