@@ -1,13 +1,17 @@
-
 const fs = require("node:fs");
 const path = require("node:path");
 
-const BOT_CONFIG_PATH = path.join(__dirname, "bot.json");
-
 function readBotSessions() {
-  if (!fs.existsSync(BOT_CONFIG_PATH)) {
+  // Đọc bot.json ở thư mục gốc của dự án
+  const filePath = path.join(
+    __dirname,
+    "..",
+    "bot.json"
+  );
+
+  if (!fs.existsSync(filePath)) {
     throw new Error(
-      `Không tìm thấy file cấu hình: ${BOT_CONFIG_PATH}`
+      `Không tìm thấy file bot.json tại: ${filePath}`
     );
   }
 
@@ -15,7 +19,7 @@ function readBotSessions() {
 
   try {
     config = JSON.parse(
-      fs.readFileSync(BOT_CONFIG_PATH, "utf8")
+      fs.readFileSync(filePath, "utf8")
     );
   } catch (error) {
     throw new Error(
@@ -25,65 +29,110 @@ function readBotSessions() {
 
   if (!config || !Array.isArray(config.bots)) {
     throw new Error(
-      'bot.json phải có cấu trúc {"bots": [...]}'
+      'bot.json phải có cấu trúc { "bots": [...] }.'
     );
   }
 
   if (config.bots.length === 0) {
-    throw new Error("Chưa cấu hình bot nào trong bot.json.");
-  }
-
-  const maxSessions = Number(
-    process.env.MAX_BOT_SESSIONS ||
-    config.settings?.maxBotSessions ||
-    10
-  );
-
-  if (config.bots.length > maxSessions) {
     throw new Error(
-      `Có ${config.bots.length} bot nhưng giới hạn là ${maxSessions}.`
+      "Danh sách bot trong bot.json đang trống."
     );
   }
 
-  const seenIds = new Set();
+  const maxBotSessions = Number(
+    process.env.MAX_BOT_SESSIONS ||
+    config.settings?.maxBotSessions ||
+    6
+  );
+
+  if (
+    !Number.isInteger(maxBotSessions) ||
+    maxBotSessions < 1
+  ) {
+    throw new Error(
+      "MAX_BOT_SESSIONS phải là số nguyên dương."
+    );
+  }
+
+  if (config.bots.length > maxBotSessions) {
+    throw new Error(
+      `Có ${config.bots.length} bot nhưng giới hạn là ${maxBotSessions}.`
+    );
+  }
+
+  const usedClientIds = new Set();
 
   return config.bots.map((bot, index) => {
-    const number = index + 1;
-
-    for (const key of [
-      "name",
-      "token",
-      "clientId",
-      "guildId",
-      "ownerId"
-    ]) {
-      if (
-        typeof bot[key] !== "string" ||
-        bot[key].trim() === ""
-      ) {
-        throw new Error(
-          `Bot số ${number} thiếu trường ${key}.`
-        );
-      }
-    }
-
-    if (seenIds.has(bot.clientId)) {
+    if (!bot || typeof bot !== "object") {
       throw new Error(
-        `ID bot bị trùng: ${bot.clientId}`
+        `Cấu hình bot thứ ${index + 1} không hợp lệ.`
       );
     }
 
-    seenIds.add(bot.clientId);
+    const name = String(bot.name || "").trim();
+    const clientId = String(bot.clientId || "").trim();
+    const ownerId = String(bot.ownerId || "").trim();
+    const guildId = String(
+      bot.guildId || process.env.GUILD_ID || ""
+    ).trim();
+
+    // Khuyến nghị lưu token trong Railway Variables.
+    // tokenEnv là tên biến môi trường chứa token.
+    const token = String(
+      bot.tokenEnv
+        ? process.env[bot.tokenEnv] || ""
+        : bot.token || ""
+    ).trim();
+
+    if (!name) {
+      throw new Error(
+        `Bot thứ ${index + 1} chưa có name.`
+      );
+    }
+
+    if (!token) {
+      throw new Error(
+        `${name}: thiếu token. Hãy cấu hình token hoặc tokenEnv trong bot.json.`
+      );
+    }
+
+    if (!/^\d{17,20}$/.test(clientId)) {
+      throw new Error(
+        `${name}: clientId không hợp lệ.`
+      );
+    }
+
+    if (!/^\d{17,20}$/.test(ownerId)) {
+      throw new Error(
+        `${name}: ownerId không hợp lệ.`
+      );
+    }
+
+    if (!/^\d{17,20}$/.test(guildId)) {
+      throw new Error(
+        `${name}: guildId không hợp lệ.`
+      );
+    }
+
+    if (usedClientIds.has(clientId)) {
+      throw new Error(
+        `${name}: clientId bị trùng với bot khác.`
+      );
+    }
+
+    usedClientIds.add(clientId);
 
     return {
       ...bot,
-      name: bot.name.trim(),
-      token: bot.token.trim(),
-      clientId: bot.clientId.trim(),
-      guildId: bot.guildId.trim(),
-      ownerId: bot.ownerId.trim()
+      name,
+      token,
+      clientId,
+      ownerId,
+      guildId
     };
   });
 }
 
-module.exports = { readBotSessions };
+module.exports = {
+  readBotSessions
+};
