@@ -60,16 +60,17 @@ function readBotSessions() {
       bot.guildId || process.env.GUILD_ID || ""
     ).trim();
     const tokenEnv = String(bot.tokenEnv || "").trim();
+const token = String(process.env[tokenEnv] || "").trim();
 
-    if (!name) {
-      throw new Error(`Bot số ${index + 1} thiếu name.`);
-    }
+if (!tokenEnv) {
+  throw new Error(`${name}: thiếu tokenEnv trong bot.json.`);
+}
 
-    if (!tokenEnv) {
-      throw new Error(`${name}: thiếu tên biến tokenEnv.`);
-    }
-
-    const token = String(process.env[tokenEnv] || "").trim();
+if (!token) {
+  throw new Error(
+    `${name}: Railway chưa cấu hình biến ${tokenEnv}.`
+  );
+}
 
     if (!token) {
       throw new Error(
