@@ -1,52 +1,60 @@
-const {
-  readBotSessions,
-  readLavalinkConfig
-} = require("./src/config");
+require("dotenv").config();
 
+const { readBotSessions } = require("./src/bot/readBotSessions");
+const { readLavalinkConfig } = require("./src/config");
 const { createBot } = require("./src/botFactory");
 
 async function main() {
-  const sessions = readBotSessions();
-  const lavalinkConfig = readLavalinkConfig();
-  const bots = [];
+  try {
+    // Đọc danh sách bot từ bot.json thông qua readBotSessions.js
+    const botSessions = readBotSessions();
 
-  console.log(`Đang khởi động ${sessions.length} bot...`);
+    // Đọc cấu hình Lavalink riêng từ Railway Variables
+    const lavalinkConfig = readLavalinkConfig();
 
-  for (const config of sessions) {
-    const bot = createBot(config, lavalinkConfig);
-    bots.push({ config, bot });
-  }
+    console.log(`Đã đọc ${botSessions.length} cấu hình bot.`);
+    console.log("Đã đọc cấu hình Lavalink.");
 
-  for (const { config, bot } of bots) {
-    try {
-      await bot.registerCommands();
-    } catch (error) {
-      console.error(
-        `[${config.name}] Không đăng ký được lệnh:`,
-        error.message
-      );
-      throw error;
+    const runningBots = [];
+
+    for (const session of botSessions) {
+      console.log(`Đang khởi động bot: ${session.name}`);
+
+      try {
+        const bot = createBot(session, lavalinkConfig);
+        runningBots.push(bot);
+      } catch (error) {
+        console.error(
+          `Không thể khởi tạo bot ${session.name}:`,
+          error.message
+        );
+      }
     }
-  }
 
-  const results = await Promise.allSettled(
-    bots.map(async ({ config, bot }) => {
-      await bot.start();
-      console.log(`[${config.name}] Đã gửi yêu cầu đăng nhập.`);
-    })
-  );
-
-  results.forEach((result, index) => {
-    if (result.status === "rejected") {
-      console.error(
-        `[${sessions[index].name}] Đăng nhập thất bại:`,
-        result.reason?.message || result.reason
+    if (runningBots.length === 0) {
+      throw new Error(
+        "Không có bot nào được khởi tạo. Hãy kiểm tra src/botFactory.js."
       );
     }
-  });
+
+    await Promise.all(
+      runningBots.map(async (bot) => {
+        try {
+          await bot.login(bot.token);
+        } catch (error) {
+          console.error(
+            `Đăng nhập bot thất bại (${bot.user?.tag || "chưa xác định"}):`,
+            error.message
+          );
+        }
+      })
+    );
+
+    console.log("Đã hoàn tất quá trình khởi chạy các bot.");
+  } catch (error) {
+    console.error("LỖI KHỞI ĐỘNG:", error.message);
+    process.exitCode = 1;
+  }
 }
 
-main().catch(error => {
-  console.error("Không thể khởi động hệ thống:", error);
-  process.exitCode = 1;
-});
+main();
