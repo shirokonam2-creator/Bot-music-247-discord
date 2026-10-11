@@ -1,0 +1,18 @@
+ {
+  "bots": [
+    {
+      "name": "Noxyr-01",
+      "clientId": "ID_BOT_1",
+      "tokenEnv": "NOXYR_01_TOKEN",
+      "ownerId": "ID_TAI_KHOAN_DISCORD",
+      "guildId": "ID_SERVER_DISCORD"
+    },
+    {
+      "name": "Noxyr-02",
+      "clientId": "ID_BOT_2",
+      "tokenEnv": "NOXYR_02_TOKEN",
+      "ownerId": "ID_TAI_KHOAN_DISCORD",
+      "guildId": "ID_SERVER_DISCORD"
+    }
+  ]
+}
