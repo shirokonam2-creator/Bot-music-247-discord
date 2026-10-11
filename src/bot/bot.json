@@ -1,11 +1,11 @@
  {
   "bots": [
     {
-      "name": "Noxyr-01",
-      "clientId": "ID_BOT_1",
-      "tokenEnv": "NOXYR_01_TOKEN",
-      "ownerId": "ID_TAI_KHOAN_DISCORD",
-      "guildId": "ID_SERVER_DISCORD"
+      "name": "[CODE]Hoshino_CFM",
+      "clientId": "1553582740086202379",
+      "tokenEnv": "MTU1ODQ5MzM1MDYwNzQ1ODQwNA.Gdbe5w.eSaKuqpjp1KxEPJMZgwho8VgcJYDIM3UySsWWQ",
+      "ownerId": "1385620690886983720",
+      "guildId": "1549020445288825033" 
     },
     {
       "name": "Noxyr-02",
