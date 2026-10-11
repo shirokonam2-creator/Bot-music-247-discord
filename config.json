@@ -8,23 +8,23 @@
     "searchPlatform": "ytmsearch"
   },
   "settings": {
-    "maxBotSessions": 2
+    "maxBotSessions": 6
   },
   "security": {
     "bot247Code": "[MEG]Hoshino_CFM" 
   },
   "bots": [
     {
-      "name": "Noxyr-01",
+      "name": "[CODE]Hoshino_CFM",
       "token": "Đã Ẩn {Bạn Không Có Quyền Để Xem}",
-      "clientId": "APPLICATION_ID_BOT_1",
-      "ownerId": ""
+      "clientId": "1553582740086202379",
+      "owner": "1385620690886983720"
     },
     {
       "name": "Noxyr-02",
       "token": "Đã Ẩn {Bạn Không có Quyền Để Xem}",
       "clientId": "APPLICATION_ID_BOT_2",
-      "ownerId": ""
+      "ownerId": "1385620690886983720" 
     }
   ]
 }
