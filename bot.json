@@ -3,42 +3,42 @@
     {
       "name": "[CODE]Hoshino_CFM",
       "clientId": "1553582740086202379",
-      "tokenEnv": "MTU1MzU4Mjc0MDA4NjIwMjM3OQ.GSkQqw.VUz-XJZV_GOTuN7bOzd8agE9N1H03px26rOYWU",
+      "tokenEnv": "HOSHINO_TOKEN",
       "ownerId": "1385620690886983720",
       "guildId": "1549020445288825033" 
     },
     {
       "name": "[MEG]Shiroko",
       "clientId": "1558493350607458404",
-      "tokenEnv": "MTU1ODQ5MzM1MDYwNzQ1ODQwNA.GM6RE5.8hrjbZy9tMrqnJTpEsfiNLZqJqy2No2FQGpOzI",
+      "tokenEnv": "SHIROKO_TOKEN",
       "ownerId": "1385620690886983720", 
       "guildId": "1549020445288825033" 
     },
     {
       "name": "[MEG]Shiroko-terror",
       "clientId": "1558494068949131334",
-      "tokenEnv": "MTU1ODQ5NDA2ODk0OTEzMTMzNA.GXLsrS.JZswt69xiFbmmHDnOOgACgoKIguObczJnkX44U ",
+      "tokenEnv": "SHIROKO_TERROR_TOKEN",
       "ownerId": "1385620690886983720", 
       "guildId": "1549020445288825033" 
     },
     {
       "name": "[MEG]Furina",
       "clienEnv": "1558488343782756433",
-      "tokenEnv": "MTU1ODQ4ODM0Mzc4Mjc1NjQzMw.GoL0Jw.ZyDfO8zx8_cFiBb9fdLApWJDStguHblc21MQ08",
+      "tokenEnv": "FURINA_TOKEN",
       "ownerId": "1385620690886983720", 
       "guildId": "1549020445288825033 " 
     },
     {
       "name": "[MEG]Hutao",
       "clientId": "1558493581092716614",
-      "tokenEnv": "MTU1ODQ5MzU4MTA5MjcxNjYxNA.Gwx-jC.haCPpb3xfrKAezlzBE4DMCtqsciV5hqYGhrdQs",
+      "tokenEnv": "HUTAO_TOKEN",
       "ownerId": "1385620690886983720", 
       "guildId": "1549020445288825033" 
     },
     {
       "name": "[MEG]Colubia",
       "clienEnv": "1558493750102069320", 
-      "tokenEnv": "MTU1ODQ5Mzc1MDEwMjA2OTMyMA.GXcrwR.AUfi-z4xpDJ-GwuC0pOFGVTvH5lwAQCnYUuevg",
+      "tokenEnv": "COLUMBIA_TOKEN",
       "ownerId": "1385620690886983720", 
       "guildId": "1549020445288825033" 
     }
