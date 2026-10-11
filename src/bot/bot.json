@@ -9,10 +9,10 @@
     },
     {
       "name": "[MEG]Shiroko",
-      "clientId": "ID_BOT_2",
-      "tokenEnv": "NOXYR_02_TOKEN",
-      "ownerId": "ID_TAI_KHOAN_DISCORD",
-      "guildId": "ID_SERVER_DISCORD"
+      "clientId": "1558493350607458404",
+      "tokenEnv": "MTU1ODQ5MzM1MDYwNzQ1ODQwNA.GM6RE5.8hrjbZy9tMrqnJTpEsfiNLZqJqy2No2FQGpOzI",
+      "ownerId": "1385620690886983720", 
+      "guildId": "1549020445288825033" 
     }
   ]
 }
