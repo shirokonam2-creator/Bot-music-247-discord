@@ -23,7 +23,7 @@
     },
     {
       "name": "[MEG]Furina",
-      "clienEnv": "1558488343782756433",
+      "clientId": "1558488343782756433",
       "tokenEnv": "FURINA_TOKEN",
       "ownerId": "1385620690886983720", 
       "guildId": "1549020445288825033 " 
@@ -37,7 +37,7 @@
     },
     {
       "name": "[MEG]Colubia",
-      "clienEnv": "1558493750102069320", 
+      "clientId": "1558493750102069320", 
       "tokenEnv": "COLUMBIA_TOKEN",
       "ownerId": "1385620690886983720", 
       "guildId": "1549020445288825033" 
