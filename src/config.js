@@ -1,23 +1,58 @@
-
 require("dotenv").config();
 
-function readBotSessions() {
-  let sessions;
+const fs = require("node:fs");
+const path = require("node:path");
 
-  try {
-    sessions = JSON.parse(process.env.BOT_TOKENS || "[]");
-  } catch {
-    throw new Error("BOT_TOKENS phải là JSON hợp lệ.");
+function readBotSessions() {
+  const configPath = path.join(__dirname, "bot", "bot.json");
+  let sessions;
+  let fileSettings = {};
+
+  if (fs.existsSync(configPath)) {
+    let fileConfig;
+
+    try {
+      fileConfig = JSON.parse(
+        fs.readFileSync(configPath, "utf8")
+      );
+    } catch (error) {
+      throw new Error(
+        `Không đọc được src/bot/bot.json: ${error.message}`
+      );
+    }
+
+    if (!fileConfig || !Array.isArray(fileConfig.bots)) {
+      throw new Error(
+        'src/bot/bot.json phải có thuộc tính "bots" là một mảng.'
+      );
+    }
+
+    sessions = fileConfig.bots;
+    fileSettings = fileConfig.settings || {};
+  } else {
+    try {
+      sessions = JSON.parse(process.env.BOT_TOKENS || "[]");
+    } catch {
+      throw new Error("BOT_TOKENS phải là JSON hợp lệ.");
+    }
   }
 
   if (!Array.isArray(sessions) || sessions.length === 0) {
-    throw new Error("Chưa cấu hình bot trong BOT_TOKENS.");
+    throw new Error(
+      "Chưa cấu hình bot trong src/bot/bot.json."
+    );
   }
 
-  const max = Number(process.env.MAX_BOT_SESSIONS || 2);
+  const max = Number(
+    process.env.MAX_BOT_SESSIONS ||
+    fileSettings.maxBotSessions ||
+    10
+  );
 
   if (!Number.isInteger(max) || max < 1) {
-    throw new Error("MAX_BOT_SESSIONS phải là số nguyên dương.");
+    throw new Error(
+      "MAX_BOT_SESSIONS phải là số nguyên dương."
+    );
   }
 
   if (sessions.length > max) {
@@ -28,40 +63,52 @@ function readBotSessions() {
 
   const seen = new Set();
 
-  for (const [index, bot] of sessions.entries()) {
+  return sessions.map((bot, index) => {
+    const label = bot?.name || `Bot ${index + 1}`;
+
+    const token =
+      typeof bot?.token === "string" && bot.token.trim()
+        ? bot.token.trim()
+        : bot?.tokenEnv
+          ? process.env[bot.tokenEnv]
+          : "";
+
     if (
       !bot ||
       typeof bot.name !== "string" ||
-      typeof bot.token !== "string" ||
-      typeof bot.clientId !== "string" ||
       !bot.name.trim() ||
-      !bot.token.trim() ||
-      !bot.clientId.trim()
+      typeof token !== "string" ||
+      !token.trim() ||
+      typeof bot.clientId !== "string" ||
+      !/^\d{17,20}$/.test(bot.clientId.trim()) ||
+      typeof bot.ownerId !== "string" ||
+      !/^\d{17,20}$/.test(bot.ownerId.trim()) ||
+      typeof bot.guildId !== "string" ||
+      !/^\d{17,20}$/.test(bot.guildId.trim())
     ) {
       throw new Error(
-        `Cấu hình bot thứ ${index + 1} thiếu name, token hoặc clientId.`
+        `${label}: cần name, token (hoặc tokenEnv), ` +
+        "clientId, ownerId và guildId hợp lệ."
       );
     }
-    
-if (
-  typeof bot.ownerId !== "string" ||
-  !/^\d{17,20}$/.test(bot.ownerId)
-) {
-  throw new Error(
-    `Bot ${bot.name || index + 1} thiếu ownerId hợp lệ.`
-  );
-}
 
-    if (seen.has(bot.clientId)) {
+    if (seen.has(bot.clientId.trim())) {
       throw new Error(
         `clientId bị trùng: ${bot.clientId}`
       );
     }
 
-    seen.add(bot.clientId);
-  }
+    seen.add(bot.clientId.trim());
 
-  return sessions;
+    return {
+      ...bot,
+      name: bot.name.trim(),
+      token: token.trim(),
+      clientId: bot.clientId.trim(),
+      ownerId: bot.ownerId.trim(),
+      guildId: bot.guildId.trim()
+    };
+  });
 }
 
 function readLavalinkConfig() {
@@ -75,7 +122,11 @@ function readLavalinkConfig() {
     );
   }
 
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  if (
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535
+  ) {
     throw new Error("LAVALINK_PORT không hợp lệ.");
   }
 
@@ -85,7 +136,8 @@ function readLavalinkConfig() {
     port,
     secure: process.env.LAVALINK_SECURE === "true",
     name: process.env.LAVALINK_NAME || "Main",
-    searchPlatform: process.env.SEARCH_PLATFORM || "ytmsearch"
+    searchPlatform:
+      process.env.SEARCH_PLATFORM || "ytmsearch"
   };
 }
 
