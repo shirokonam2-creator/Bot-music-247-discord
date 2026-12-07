@@ -84,13 +84,14 @@ module.exports = {
         embeds: [embed]
       });
 
-    } catch (error) {
-      console.error("Play command error:", error);
+ } catch (error) {
+   console.error("❌ ARIZU MUSIC ERROR:", error);
 
-      await loading.edit({
-        content: "❄️ Không thể phát bài hát. Hãy kiểm tra lại tên bài hát hoặc URL.",
-        embeds: []
-      }).catch(() => {});
+   await loading.edit({
+     content: `❄️ Lỗi phát nhạc: \`${String(error.message).slice(0, 300)}\``,
+     embeds: []
+   }).catch(() => {});
+     }
     }
   }
 };
