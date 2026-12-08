@@ -92,6 +92,5 @@ module.exports = {
      embeds: []
    }).catch(() => {});
      }
-    }
   }
 };
