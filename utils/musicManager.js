@@ -9,6 +9,9 @@ const {
   entersState
 } = require("@discordjs/voice");
 
+const fs = require("node:fs");
+const path = require("node:path"); 
+
 const play = require("play-dl");
 const { spawn } = require("node:child_process");
 const ffmpegPath = require("ffmpeg-static");
