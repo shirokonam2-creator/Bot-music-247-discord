@@ -1,12 +1,12 @@
 
-const audio = require("../../utils/audioManager");
+const music = require("../../utils/musicManager");
 
 module.exports = {
   name: "join",
   category: "voice",
   description: "Cho bot tham gia phòng thoại.",
 
-  async execute(message) {
+  async execute(message, args, client) {
     const voiceChannel = message.member?.voice?.channel;
 
     if (!voiceChannel) {
@@ -16,7 +16,7 @@ module.exports = {
     }
 
     const permissions =
-      voiceChannel.permissionsFor(message.guild.members.me);
+      voiceChannel.permissionsFor(client.user);
 
     if (!permissions?.has(["Connect", "Speak"])) {
       return message.reply(
@@ -25,11 +25,14 @@ module.exports = {
     }
 
     try {
-      await audio.join(message.guild, voiceChannel);
+      await music.connect(message.guild, voiceChannel);
 
       return message.reply(
-        `❄️ ARIZU đã tham gia **${voiceChannel.name}**!`
+        `❄️ **ARIZU • VOICE**\n` +
+        `Đã tham gia phòng thoại **${voiceChannel.name}**!\n` +
+        `🎧 Music Player đã sẵn sàng.`
       );
+
     } catch (error) {
       console.error("ARIZU JOIN ERROR:", error);
 
@@ -39,4 +42,3 @@ module.exports = {
     }
   }
 };
-
