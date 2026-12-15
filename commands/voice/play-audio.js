@@ -4,30 +4,29 @@ const music = require("../../utils/musicManager");
 module.exports = {
   name: "play-audio",
   category: "voice",
-  description: "Thêm file âm thanh vào hàng đợi nhạc.",
+  description: "Phát file âm thanh trong assets/audio.",
 
-  async execute(message, args, client) {
+  async execute(message, args) {
     const voiceChannel = message.member?.voice?.channel;
 
     if (!voiceChannel) {
-      return message.reply(
-        "❄️ Bạn cần vào phòng thoại trước!"
-      );
+      return message.reply("❄️ Bạn cần vào phòng thoại trước.");
     }
 
     if (!args.length) {
       return message.reply(
-        "❄️ Cách sử dụng:\n" +
-        "`arizu.play-audio ten-file.mp3`\n\n" +
+        "Cách dùng: `arizu.play-audio ten-file.mp3`\n" +
         "File phải nằm trong `assets/audio/`."
       );
     }
 
-    const permissions = voiceChannel.permissionsFor(client.user);
+    const permissions = voiceChannel.permissionsFor(
+      message.guild.members.me
+    );
 
     if (!permissions?.has(["Connect", "Speak"])) {
       return message.reply(
-        "❄️ Bot cần quyền Connect và Speak!"
+        "❄️ Bot cần quyền Connect và Speak."
       );
     }
 
@@ -39,23 +38,15 @@ module.exports = {
         message.channel
       );
 
-      const queue = music.getQueue(message.guild.id);
-
-      const position = queue.current === result
-        ? "▶️ Đang phát"
-        : `📋 Vị trí chờ: ${queue.songs.indexOf(result) + 1}`;
-
       return message.reply(
-        `❄️ **ARIZU • AUDIO PLAYER**\n\n` +
-        `🔊 ${result.title}\n` +
-        `${position}`
+        `🔊 ARIZU đã nhận **${result.title}**.`
       );
 
     } catch (error) {
       console.error("ARIZU AUDIO ERROR:", error);
 
       return message.reply(
-        `❄️ Không thể thêm âm thanh: ${error.message}`
+        `❄️ Không phát được âm thanh: ${error.message}`
       );
     }
   }
