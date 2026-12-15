@@ -22,30 +22,22 @@ module.exports = {
     const voiceChannel = message.member.voice.channel;
 
     if (!voiceChannel) {
-      return message.reply({
-        content: "❄️ Bạn cần vào kênh thoại trước khi phát nhạc!"
-      });
+      return message.reply("❄️ Bạn cần vào kênh thoại trước khi phát nhạc!");
     }
 
     const permissions = voiceChannel.permissionsFor(client.user);
 
-    if (
-      !permissions ||
-      !permissions.has(["Connect", "Speak"])
-    ) {
-      return message.reply({
-        content: "❄️ Bot cần quyền Connect và Speak trong kênh thoại!"
-      });
+    if (!permissions || !permissions.has(["Connect", "Speak"])) {
+      return message.reply(
+        "❄️ Bot cần quyền Connect và Speak trong kênh thoại!"
+      );
     }
 
     const query = args.join(" ");
 
     const loading = await message.reply({
       embeds: [
-        iceEmbed(
-          "❄️ ARIZU • MUSIC",
-          "Đang tìm kiếm bài hát..."
-        )
+        iceEmbed("❄️ ARIZU • MUSIC", "Đang tìm kiếm bài hát...")
       ]
     });
 
@@ -74,23 +66,23 @@ module.exports = {
 
       embed.addFields({
         name: "📋 Trạng thái",
-        value: queue.current === song
-          ? "▶️ Đang phát"
-          : `➕ Đã thêm vào hàng đợi (${queue.songs.length})`
+        value:
+          queue.current === song
+            ? "▶️ Đang phát"
+            : `➕ Đã thêm vào hàng đợi (${queue.songs.length})`
       });
 
       await loading.edit({
         content: null,
         embeds: [embed]
       });
+    } catch (error) {
+      console.error("❌ ARIZU MUSIC ERROR:", error);
 
- } catch (error) {
-   console.error("❌ ARIZU MUSIC ERROR:", error);
-
-   await loading.edit({
-     content: `❄️ Lỗi phát nhạc: \`${String(error.message).slice(0, 300)}\``,
-     embeds: []
-   }).catch(() => {});
-     }
+      await loading.edit({
+        content: `❄️ Lỗi phát nhạc: \`${String(error.message || error).slice(0, 300)}\``,
+        embeds: []
+      }).catch(() => {});
+    }
   }
 };
