@@ -227,7 +227,7 @@ class MusicManager {
 
     const audioItem = {
       type: "audio",
-      title: `<audio>${fileName}`,
+      title: `${fileName} <file music>`,
       fileName,
       filePath,
       duration: "Audio",
