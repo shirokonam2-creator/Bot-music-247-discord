@@ -195,9 +195,50 @@ class MusicManager {
         queue.current = queue.songs.shift();
       }
 
-      const song = queue.current;
+      
+const song = queue.current;
 
-      const source = await play.stream(song.url);
+// Nếu là âm thanh phụ
+if (song.type === "audio") {
+  const args = [
+    "-hide_banner",
+    "-loglevel", "error",
+    "-i", song.filePath,
+    "-vn",
+    "-f", "s16le",
+    "-ar", "48000",
+    "-ac", "2",
+    "pipe:1"
+  ];
+
+  const ffmpeg = spawn(ffmpegPath, args, {
+    stdio: ["ignore", "pipe", "ignore"]
+  });
+
+  queue.process = ffmpeg;
+
+  ffmpeg.on("error", error => {
+    console.error("Audio FFmpeg error:", error);
+    queue.player.stop(true);
+  });
+
+  const resource = createAudioResource(ffmpeg.stdout, {
+    inputType: StreamType.Raw,
+    inlineVolume: true,
+    metadata: song
+  });
+
+  resource.volume.setVolume(queue.volume / 100);
+
+  queue.resource = resource;
+  queue.player.play(resource);
+
+  console.log(`🔊 Playing audio: ${song.fileName}`);
+  return;
+}
+
+const source = await play.stream(song.url);
+
 
       if (generation !== queue.generation) {
         source.stream.destroy();
