@@ -21,7 +21,7 @@ class MusicManager {
   }
 
   // =========================
-  // QUEUE SYSTEM
+  // QUEUE
   // =========================
 
   getQueue(guildId) {
@@ -40,9 +40,12 @@ class MusicManager {
         repeat: "off",
         effect: "normal",
         process: null,
+        source: null,
         resource: null,
         starting: false,
         advancing: false,
+        pendingAdvance: false,
+        destroyed: false,
         generation: 0
       };
 
@@ -100,16 +103,8 @@ class MusicManager {
     connection.on(VoiceConnectionStatus.Disconnected, async () => {
       try {
         await Promise.race([
-          entersState(
-            connection,
-            VoiceConnectionStatus.Signalling,
-            5000
-          ),
-          entersState(
-            connection,
-            VoiceConnectionStatus.Connecting,
-            5000
-          )
+          entersState(connection, VoiceConnectionStatus.Signalling, 5000),
+          entersState(connection, VoiceConnectionStatus.Connecting, 5000)
         ]);
       } catch {
         connection.destroy();
@@ -130,7 +125,7 @@ class MusicManager {
   }
 
   // =========================
-  // MUSIC SEARCH
+  // SEARCH MUSIC
   // =========================
 
   async search(query) {
@@ -147,9 +142,7 @@ class MusicManager {
     } else {
       const results = await play.search(query, {
         limit: 1,
-        source: {
-          youtube: "video"
-        }
+        source: { youtube: "video" }
       });
 
       video = results[0];
@@ -174,7 +167,6 @@ class MusicManager {
 
   async add(guild, voiceChannel, query, textChannel) {
     const song = await this.search(query);
-
     const queue = this.getQueue(guild.id);
 
     await this.connect(guild, voiceChannel);
@@ -182,7 +174,11 @@ class MusicManager {
     queue.textChannel = textChannel;
     queue.songs.push(song);
 
-    if (!queue.current && !queue.starting) {
+    if (
+      !queue.current &&
+      !queue.starting &&
+      !queue.advancing
+    ) {
       await this.start(guild.id);
     }
 
@@ -190,7 +186,7 @@ class MusicManager {
   }
 
   // =========================
-  // ADD AUDIO TO SAME QUEUE
+  // ADD AUDIO
   // =========================
 
   async addAudio(guild, voiceChannel, fileName, textChannel) {
@@ -237,7 +233,11 @@ class MusicManager {
     queue.textChannel = textChannel;
     queue.songs.push(audioItem);
 
-    if (!queue.current && !queue.starting) {
+    if (
+      !queue.current &&
+      !queue.starting &&
+      !queue.advancing
+    ) {
       await this.start(guild.id);
     }
 
@@ -245,7 +245,7 @@ class MusicManager {
   }
 
   // =========================
-  // AUDIO FILTERS
+  // SHARED EFFECT FILTERS
   // =========================
 
   getFilters(effect) {
@@ -284,15 +284,45 @@ class MusicManager {
   }
 
   // =========================
+  // CLEANUP PROCESS
+  // =========================
+
+  cleanupProcess(queue) {
+    if (queue.source) {
+      queue.source.destroy();
+      queue.source = null;
+    }
+
+    if (queue.process) {
+      const process = queue.process;
+      queue.process = null;
+
+      if (process.exitCode === null && !process.killed) {
+        process.kill();
+      }
+    }
+
+    queue.resource = null;
+  }
+
+  // =========================
   // START PLAYBACK
   // =========================
 
   async start(guildId) {
     const queue = this.getQueue(guildId);
 
-    if (queue.starting || queue.advancing) return;
+    if (
+      queue.destroyed ||
+      queue.starting ||
+      queue.advancing
+    ) {
+      return;
+    }
 
-    if (!queue.current && !queue.songs.length) return;
+    if (!queue.current && !queue.songs.length) {
+      return;
+    }
 
     if (!ffmpegPath) {
       throw new Error("Không tìm thấy FFmpeg!");
@@ -301,85 +331,41 @@ class MusicManager {
     queue.starting = true;
 
     const generation = ++queue.generation;
+    let failed = false;
 
     try {
       if (!queue.current) {
         queue.current = queue.songs.shift();
       }
 
-      const song = queue.current;
-
-      // -------------------------
-      // AUDIO FILE PLAYBACK
-      // -------------------------
-
-      if (song.type === "audio") {
-        const args = [
-          "-hide_banner",
-          "-loglevel", "error",
-          "-i", song.filePath,
-          "-vn",
-          "-f", "s16le",
-          "-ar", "48000",
-          "-ac", "2",
-          "pipe:1"
-        ];
-
-        const ffmpeg = spawn(ffmpegPath, args, {
-          stdio: ["ignore", "pipe", "ignore"]
-        });
-
-        queue.process = ffmpeg;
-
-        ffmpeg.on("error", error => {
-          console.error("ARIZU AUDIO FFMPEG ERROR:", error);
-
-          if (queue.current === song) {
-            queue.player.stop(true);
-          }
-        });
-
-        const resource = createAudioResource(
-          ffmpeg.stdout,
-          {
-            inputType: StreamType.Raw,
-            inlineVolume: true,
-            metadata: song
-          }
-        );
-
-        resource.volume.setVolume(queue.volume / 100);
-
-        queue.resource = resource;
-
-        queue.connection?.subscribe(queue.player);
-
-        queue.player.play(resource);
-
-        console.log(`🔊 ARIZU AUDIO: ${song.fileName}`);
-
-        return;
-      }
-
-      // -------------------------
-      // MUSIC PLAYBACK
-      // -------------------------
-
-      const source = await play.stream(song.url);
-
-      if (generation !== queue.generation) {
-        source.stream.destroy();
-        return;
-      }
-
+      const item = queue.current;
       const filters = this.getFilters(queue.effect);
 
       const args = [
         "-hide_banner",
-        "-loglevel", "error",
-        "-i", "pipe:0",
-        "-vn"
+        "-loglevel", "error"
       ];
+
+      let source = null;
+
+      if (item.type === "audio") {
+        args.push("-i", item.filePath);
+      } else {
+        source = await play.stream(item.url);
+
+        if (
+          generation !== queue.generation ||
+          queue.destroyed
+        ) {
+          source.stream.destroy();
+          return;
+        }
+
+        queue.source = source.stream;
+        args.push("-i", "pipe:0");
+      }
+
+      args.push("-vn");
 
       if (filters.length) {
         args.push("-af", filters.join(","));
@@ -398,80 +384,88 @@ class MusicManager {
 
       queue.process = ffmpeg;
 
-      source.stream.on("error", error => {
-        console.error("ARIZU SOURCE ERROR:", error);
-      });
+      if (source) {
+        source.stream.on("error", error => {
+          console.error("ARIZU SOURCE ERROR:", error);
+          if (queue.current === item) {
+            queue.player.stop(true);
+          }
+        });
+
+        source.stream.pipe(ffmpeg.stdin);
+      }
 
       ffmpeg.on("error", error => {
         console.error("ARIZU FFMPEG ERROR:", error);
 
-        if (queue.current === song) {
+        if (queue.current === item) {
           queue.player.stop(true);
         }
       });
 
-      source.stream.pipe(ffmpeg.stdin);
-
-      const resource = createAudioResource(
-        ffmpeg.stdout,
-        {
-          inputType: StreamType.Raw,
-          inlineVolume: true,
-          metadata: song
-        }
-      );
+      const resource = createAudioResource(ffmpeg.stdout, {
+        inputType: StreamType.Raw,
+        inlineVolume: true,
+        metadata: item
+      });
 
       resource.volume.setVolume(queue.volume / 100);
 
       queue.resource = resource;
-
       queue.connection?.subscribe(queue.player);
-
       queue.player.play(resource);
 
-      console.log(`🎵 ARIZU MUSIC: ${song.title}`);
+      console.log(
+        item.type === "audio"
+          ? `🔊 ARIZU AUDIO: ${item.fileName}`
+          : `🎵 ARIZU MUSIC: ${item.title}`
+      );
 
     } catch (error) {
       console.error("ARIZU START ERROR:", error);
 
-      if (queue.current) {
-        queue.current = null;
-      }
-
-      if (queue.process) {
-        queue.process.kill();
-        queue.process = null;
-      }
-
-      if (queue.songs.length) {
-        queue.starting = false;
-        return this.start(guildId);
-      }
+      queue.current = null;
+      this.cleanupProcess(queue);
+      failed = true;
 
     } finally {
       queue.starting = false;
+
+      if (queue.pendingAdvance) {
+        queue.pendingAdvance = false;
+        this.next(guildId);
+        return;
+      }
+    }
+
+    if (failed && queue.songs.length && !queue.destroyed) {
+      this.start(guildId).catch(console.error);
     }
   }
 
   // =========================
-  // NEXT QUEUE ITEM
+  // NEXT ITEM
   // =========================
 
   next(guildId) {
-    const queue = this.getQueue(guildId);
+    const queue = this.queues.get(guildId);
 
-    if (queue.starting || queue.advancing) return;
+    if (!queue || queue.destroyed || queue.advancing) {
+      return;
+    }
+
+    if (queue.starting) {
+      queue.pendingAdvance = true;
+      return;
+    }
 
     queue.advancing = true;
 
     const finished = queue.current;
 
-    // Audio không vào lịch sử nhạc.
     if (finished && finished.type !== "audio") {
-
       if (queue.repeat === "song") {
         queue.songs.unshift(finished);
-
       } else {
         queue.history.push(finished);
 
@@ -486,26 +480,14 @@ class MusicManager {
     }
 
     queue.current = null;
-
     queue.generation++;
 
-    if (queue.process) {
-      const oldProcess = queue.process;
-      queue.process = null;
-
-      if (!oldProcess.killed) {
-        oldProcess.kill();
-      }
-    }
-
-    queue.resource = null;
+    this.cleanupProcess(queue);
 
     queue.advancing = false;
 
     if (queue.songs.length) {
-      this.start(guildId).catch(error => {
-        console.error("ARIZU NEXT ERROR:", error);
-      });
+      this.start(guildId).catch(console.error);
     }
   }
 
@@ -546,23 +528,17 @@ class MusicManager {
       throw new Error("Không có bài hát trước đó!");
     }
 
+    const previousSong = queue.history.pop();
+
     if (queue.current) {
       queue.songs.unshift(queue.current);
     }
 
-    const previousSong = queue.history.pop();
-
     queue.songs.unshift(previousSong);
-
     queue.current = null;
+
     queue.generation++;
-
-    if (queue.process) {
-      queue.process.kill();
-      queue.process = null;
-    }
-
-    queue.resource = null;
+    this.cleanupProcess(queue);
 
     queue.player.stop(true);
 
@@ -598,7 +574,6 @@ class MusicManager {
     }
 
     queue.repeat = mode;
-
     return mode;
   }
 
@@ -608,23 +583,21 @@ class MusicManager {
 
   setVolume(guildId, volume) {
     const queue = this.getQueue(guildId);
-
-    const value = Math.max(
-      0,
-      Math.min(100, Number(volume))
-    );
+    const value = Number(volume);
 
     if (!Number.isFinite(value)) {
       throw new Error("Âm lượng không hợp lệ!");
     }
 
-    queue.volume = value;
+    const next = Math.max(0, Math.min(100, value));
+
+    queue.volume = next;
 
     if (queue.resource?.volume) {
-      queue.resource.volume.setVolume(value / 100);
+      queue.resource.volume.setVolume(next / 100);
     }
 
-    return value;
+    return next;
   }
 
   // =========================
@@ -655,20 +628,20 @@ class MusicManager {
 
     queue.effect = effect;
 
-    // Chỉ khởi động lại bài nhạc, không khởi động lại audio.
-    if (queue.current && queue.current.type !== "audio") {
-      queue.songs.unshift(queue.current);
+    if (queue.current) {
+      const current = queue.current;
+
+      queue.songs.unshift(current);
       queue.current = null;
 
       queue.generation++;
+      this.cleanupProcess(queue);
 
-      if (queue.process) {
-        queue.process.kill();
-        queue.process = null;
-      }
-
-      queue.resource = null;
       queue.player.stop(true);
+
+      if (queue.player.state.status === AudioPlayerStatus.Idle) {
+        this.next(guildId);
+      }
     }
 
     return effect;
@@ -692,7 +665,7 @@ class MusicManager {
   }
 
   // =========================
-  // LEAVE VOICE
+  // LEAVE / DESTROY
   // =========================
 
   destroy(guildId) {
@@ -700,14 +673,11 @@ class MusicManager {
 
     if (!queue) return;
 
+    queue.destroyed = true;
     queue.generation++;
 
     queue.player.stop(true);
-
-    if (queue.process) {
-      queue.process.kill();
-      queue.process = null;
-    }
+    this.cleanupProcess(queue);
 
     queue.connection?.destroy();
 
