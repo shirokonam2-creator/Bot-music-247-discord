@@ -128,10 +128,55 @@ class MusicManager {
   // SEARCH MUSIC
   // =========================
 
-  async search(query) {
-    if (!query || !query.trim()) {
-      throw new Error("Bạn chưa nhập tên bài hát!");
+  
+async search(query) {
+  if (!query || !query.trim()) {
+    throw new Error("Bạn chưa nhập tên bài hát!");
+  }
+
+  try {
+    const validation = await play.validate(query);
+
+    let video = null;
+
+    if (validation === "yt_video") {
+      const info = await play.video_info(query);
+
+      video = {
+        title: info.video_details?.title || info.title,
+        url: info.video_details?.url || info.url,
+        durationRaw:
+          info.video_details?.durationRaw || info.durationRaw,
+        thumbnails:
+          info.video_details?.thumbnails || info.thumbnails
+      };
+    } else {
+      const results = await play.search(query, {
+        limit: 5,
+        source: { youtube: "video" }
+      });
+
+      video = results?.find(item => item.url);
     }
+
+    if (!video || !video.url) {
+      throw new Error("Không tìm thấy kết quả hợp lệ.");
+    }
+
+    return {
+      type: "music",
+      title: video.title || "Unknown",
+      url: video.url,
+      duration: video.durationRaw || "Unknown",
+      thumbnail: video.thumbnails?.[0]?.url || null
+    };
+
+  } catch (error) {
+    console.error("ARIZU SEARCH ERROR:", error);
+    throw new Error(`Lỗi tìm kiếm: ${error.message}`);
+  }
+}
+
 
     let video;
 
