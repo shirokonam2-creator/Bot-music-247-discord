@@ -78,24 +78,52 @@ client.on(Events.InteractionCreate, async interaction => {
     });
   }
 
-  if (action === "volume") {
-    const volume = Number(interaction.message.embeds[0]?.footer?.text?.match(/Volume: (\d+)/)?.[1] || 50);
-    const change = interaction.customId.split(":")[3] || "0";
-    const next = change === "set50" ? 50 : Math.max(0, Math.min(100, volume + Number(change)));
-    const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+  
+if (action === "volume") {
+  const music = require("./utils/musicManager");
 
-    const embed = EmbedBuilder.from(interaction.message.embeds[0])
-      .setTitle("❄️ ARIZU • VOLUME CONTROL")
-      .setDescription(`**Âm lượng giao diện: ${next}%**\n\nLưu ý: Đây là bộ điều khiển giao diện mẫu. Chức năng phát nhạc và thay đổi âm lượng thực tế sẽ được tích hợp cùng module music.`)
-      .setFooter({ text: `ARIZU ICE • Volume: ${next}` });
+  const guildId = interaction.guildId;
+  const queue = music.getQueue(guildId);
 
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`arizu:volume:${ownerId}:-10`).setLabel("−10").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(`arizu:volume:${ownerId}:10`).setLabel("+10").setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId(`arizu:volume:${ownerId}:50`).setLabel("50%").setStyle(ButtonStyle.Secondary)
-    );
-    await interaction.update({ embeds: [embed], components: [row] });
-  }
+  const change = interaction.customId.split(":")[3] || "0";
+
+  const current = queue.volume;
+  const next = change === "set50"
+    ? 50
+    : Math.max(0, Math.min(100, current + Number(change)));
+
+  music.setVolume(guildId, next);
+
+  const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } =
+    require("discord.js");
+
+  const embed = EmbedBuilder.from(interaction.message.embeds[0])
+    .setTitle("❄️ ARIZU • VOLUME CONTROL")
+    .setDescription(`🔊 Âm lượng hiện tại: **${next}%**`)
+    .setFooter({ text: `ARIZU ICE • Volume: ${next}` });
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`arizu:volume:${ownerId}:-10`)
+      .setLabel("−10")
+      .setStyle(ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId(`arizu:volume:${ownerId}:10`)
+      .setLabel("+10")
+      .setStyle(ButtonStyle.Primary),
+
+    new ButtonBuilder()
+      .setCustomId(`arizu:volume:${ownerId}:set50`)
+      .setLabel("50%")
+      .setStyle(ButtonStyle.Secondary)
+  );
+
+  return interaction.update({
+    embeds: [embed],
+    components: [row]
+  });
+}
 });
 
 client.login(process.env.DISCORD_TOKEN);
