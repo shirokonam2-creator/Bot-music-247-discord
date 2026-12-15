@@ -6,7 +6,7 @@ module.exports = {
   category: "voice",
   description: "Cho bot tham gia phòng thoại.",
 
-  async execute(message, args, client) {
+  async execute(message) {
     const voiceChannel = message.member?.voice?.channel;
 
     if (!voiceChannel) {
@@ -15,8 +15,9 @@ module.exports = {
       );
     }
 
-    const permissions =
-      voiceChannel.permissionsFor(client.user);
+    const permissions = voiceChannel.permissionsFor(
+      message.guild.members.me
+    );
 
     if (!permissions?.has(["Connect", "Speak"])) {
       return message.reply(
@@ -28,9 +29,7 @@ module.exports = {
       await music.connect(message.guild, voiceChannel);
 
       return message.reply(
-        `❄️ **ARIZU • VOICE**\n` +
-        `Đã tham gia phòng thoại **${voiceChannel.name}**!\n` +
-        `🎧 Music Player đã sẵn sàng.`
+        `❄️ ARIZU đã tham gia **${voiceChannel.name}**!`
       );
 
     } catch (error) {
