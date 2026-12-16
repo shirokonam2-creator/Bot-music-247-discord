@@ -12,6 +12,7 @@ const {
   ButtonStyle
 } = require("discord.js");
 
+const music = require("./utils/musicManager");
 const { LavalinkManager } = require("lavalink-client");
 const fs = require("node:fs");
 const path = require("node:path");
