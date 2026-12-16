@@ -1,692 +1,287 @@
 
-const {
-  createAudioPlayer,
-  createAudioResource,
-  joinVoiceChannel,
-  AudioPlayerStatus,
-  VoiceConnectionStatus,
-  StreamType,
-  entersState
-} = require("@discordjs/voice");
-
-const fs = require("node:fs");
-const path = require("node:path");
-const { spawn } = require("node:child_process");
-const play = require("play-dl");
-const ffmpegPath = require("ffmpeg-static");
-
 class MusicManager {
   constructor() {
-    this.queues = new Map();
+    this.client = null;
+    this.effects = new Map();
+    this.volumes = new Map();
   }
 
   // =========================
-  // QUEUE
+  // INITIALIZE
   // =========================
 
-  getQueue(guildId) {
-    if (!this.queues.has(guildId)) {
-      const player = createAudioPlayer();
-
-      const queue = {
-        songs: [],
-        current: null,
-        history: [],
-
-        connection: null,
-        player,
-
-        textChannel: null,
-        voiceChannel: null,
-
-        volume: 50,
-        repeat: "off",
-        effect: "normal",
-
-        process: null,
-        source: null,
-        resource: null,
-
-        starting: false,
-        advancing: false,
-        pendingAdvance: false,
-        destroyed: false,
-        generation: 0
-      };
-
-      player.on(AudioPlayerStatus.Idle, () => {
-        this.next(guildId);
-      });
-
-      player.on("error", error => {
-        console.error("ARIZU PLAYER ERROR:", error);
-        this.next(guildId);
-      });
-
-      this.queues.set(guildId, queue);
+  init(client) {
+    if (!client?.lavalink) {
+      throw new Error("Lavalink chưa được khởi tạo trong index.js!");
     }
 
-    return this.queues.get(guildId);
+    this.client = client;
+    console.log("❄️ ARIZU MUSIC ENGINE READY");
+  }
+
+  getManager() {
+    if (!this.client?.lavalink) {
+      throw new Error("Music Engine chưa được khởi tạo!");
+    }
+
+    return this.client.lavalink;
+  }
+
+  getQueue(guildId) {
+    const player = this.getManager().getPlayer(guildId);
+
+    if (!player) {
+      return {
+        current: null,
+        songs: [],
+        history: [],
+        volume: this.volumes.get(guildId) ?? 50,
+        repeat: "off",
+        effect: this.effects.get(guildId) ?? "normal"
+      };
+    }
+
+    return {
+      current: player.queue.current || null,
+      songs: player.queue.tracks || [],
+      history: player.queue.previous || [],
+      volume: player.volume,
+      repeat: player.repeatMode,
+      effect: this.effects.get(guildId) ?? "normal"
+    };
   }
 
   // =========================
-  // CONNECT VOICE
+  // CREATE / CONNECT PLAYER
   // =========================
 
-  async connect(guild, voiceChannel) {
+  async connect(guild, voiceChannel, textChannel = null) {
     if (!guild || !voiceChannel) {
       throw new Error("Không tìm thấy phòng thoại!");
     }
 
-    const queue = this.getQueue(guild.id);
+    const manager = this.getManager();
 
-    if (
-      queue.connection &&
-      queue.connection.state.status !==
-        VoiceConnectionStatus.Destroyed &&
-      queue.connection.joinConfig.channelId === voiceChannel.id
-    ) {
-      return queue.connection;
+    if (!manager.nodeManager.leastUsedNodes().length) {
+      throw new Error("Không có Lavalink Node đang hoạt động!");
     }
 
-    if (queue.connection) {
-      queue.connection.destroy();
-      queue.connection = null;
-    }
+    let player = manager.getPlayer(guild.id);
 
-    queue.voiceChannel = voiceChannel;
-
-    const connection = joinVoiceChannel({
-      channelId: voiceChannel.id,
-      guildId: guild.id,
-      adapterCreator: guild.voiceAdapterCreator,
-      selfDeaf: true
-    });
-
-    queue.connection = connection;
-
-    connection.subscribe(queue.player);
-
-    connection.on(VoiceConnectionStatus.Disconnected, async () => {
-      try {
-        await Promise.race([
-          entersState(
-            connection,
-            VoiceConnectionStatus.Signalling,
-            5000
-          ),
-          entersState(
-            connection,
-            VoiceConnectionStatus.Connecting,
-            5000
-          )
-        ]);
-      } catch {
-        connection.destroy();
-
-        if (queue.connection === connection) {
-          queue.connection = null;
-        }
+    if (!player) {
+      player = await manager.createPlayer({
+        guildId: guild.id,
+        voiceChannelId: voiceChannel.id,
+        textChannelId: textChannel?.id || null,
+        selfDeaf: true,
+        volume: this.volumes.get(guild.id) ?? 50
+      });
+    } else {
+      if (player.voiceChannelId !== voiceChannel.id) {
+        await player.changeVoiceState({
+          voiceChannelId: voiceChannel.id,
+          selfDeaf: true
+        });
       }
-    });
 
-    await entersState(
-      connection,
-      VoiceConnectionStatus.Ready,
-      20000
-    );
+      if (textChannel) {
+        player.textChannelId = textChannel.id;
+      }
+    }
 
-    return connection;
+    if (!player.connected) {
+      await player.connect();
+    }
+
+    return player;
+  }
+
+  getPlayer(guildId) {
+    const player = this.getManager().getPlayer(guildId);
+
+    if (!player) {
+      throw new Error("Bot chưa tham gia phòng thoại!");
+    }
+
+    return player;
   }
 
   // =========================
-  // SEARCH YOUTUBE
+  // SEARCH
   // =========================
 
-  async search(query) {
+  async search(query, requester = null) {
     if (!query || !query.trim()) {
       throw new Error("Bạn chưa nhập tên bài hát!");
     }
 
-    try {
-      let video;
+    const manager = this.getManager();
 
-      const validation = await play.validate(query);
+    const player = manager.players.values().next().value;
 
-      if (validation === "yt_video") {
-        const info = await play.video_info(query);
+    // Search thông qua Lavalink Node
+    const node = manager.nodeManager.leastUsedNodes()[0];
 
-        video = info.video_details || info;
-      } else {
-        const results = await play.search(query, {
-          limit: 5,
-          source: {
-            youtube: "video"
-          }
-        });
-
-        video = results[0];
-      }
-
-      if (!video || !video.url) {
-        throw new Error("Không tìm thấy bài hát trên YouTube!");
-      }
-
-      return {
-        type: "music",
-        title: video.title || "Unknown",
-        url: video.url,
-        duration: video.durationRaw || "Unknown",
-        thumbnail: video.thumbnails?.[0]?.url || null
-      };
-
-    } catch (error) {
-      console.error("ARIZU SEARCH ERROR:", error);
-
-      throw new Error(
-        `Lỗi tìm kiếm: ${error.message}`
-      );
+    if (!node) {
+      throw new Error("Lavalink Node chưa kết nối!");
     }
+
+    const temporaryPlayer = player;
+
+    if (temporaryPlayer) {
+      const result = await temporaryPlayer.search({
+        query: query.trim(),
+        source: "youtube"
+      }, requester);
+
+      return this.formatResult(result);
+    }
+
+    // Dùng Player của guild thực tế khi search.
+    throw new Error(
+      "Hãy tạo Player trước khi tìm kiếm bài hát!"
+    );
+  }
+
+  formatResult(result) {
+    if (!result || !result.tracks?.length) {
+      throw new Error("Không tìm thấy bài hát!");
+    }
+
+    return {
+      type: "music",
+      tracks: result.tracks,
+      playlist: result.playlist || null,
+      title: result.tracks[0].info.title,
+      url: result.tracks[0].info.uri,
+      duration: result.tracks[0].info.duration,
+      thumbnail: result.tracks[0].info.artworkUrl || null
+    };
   }
 
   // =========================
   // ADD MUSIC
   // =========================
 
-  async add(guild, voiceChannel, query, textChannel) {
-    const song = await this.search(query);
-
-    const queue = this.getQueue(guild.id);
-
-    await this.connect(guild, voiceChannel);
-
-    queue.textChannel = textChannel;
-
-    queue.songs.push(song);
-
-    if (
-      !queue.current &&
-      !queue.starting &&
-      !queue.advancing
-    ) {
-      await this.start(guild.id);
-    }
-
-    return song;
-  }
-
-  // =========================
-  // ADD LOCAL AUDIO
-  // =========================
-
-  async addAudio(guild, voiceChannel, fileName, textChannel) {
-    if (
-      !fileName ||
-      path.basename(fileName) !== fileName
-    ) {
-      throw new Error("Tên file không hợp lệ!");
-    }
-
-    if (!/\.(mp3|wav|ogg|flac)$/i.test(fileName)) {
-      throw new Error("Định dạng file không được hỗ trợ!");
-    }
-
-    const audioDir = path.resolve(
-      process.cwd(),
-      "assets",
-      "audio"
+  async add(guild, voiceChannel, query, textChannel, requester) {
+    const player = await this.connect(
+      guild,
+      voiceChannel,
+      textChannel
     );
 
-    const filePath = path.resolve(audioDir, fileName);
+    const result = await player.search({
+      query: query.trim(),
+      source: "youtube"
+    }, requester);
 
-    if (!filePath.startsWith(audioDir + path.sep)) {
-      throw new Error("Đường dẫn file không hợp lệ!");
+    if (!result?.tracks?.length) {
+      throw new Error("Không tìm thấy bài hát!");
     }
 
-    if (
-      !fs.existsSync(filePath) ||
-      !fs.statSync(filePath).isFile()
-    ) {
-      throw new Error("Không tìm thấy file âm thanh!");
+    const tracks = result.tracks;
+
+    await player.queue.add(tracks);
+
+    if (!player.playing && !player.paused) {
+      await player.play();
     }
 
-    const queue = this.getQueue(guild.id);
-
-    await this.connect(guild, voiceChannel);
-
-    const audioItem = {
-      type: "audio",
-      title: `${fileName} <file music>`,
-      fileName,
-      filePath,
-      duration: "Audio",
-      thumbnail: null
+    return {
+      type: "music",
+      title: tracks[0].info.title,
+      url: tracks[0].info.uri,
+      duration: tracks[0].info.duration,
+      thumbnail: tracks[0].info.artworkUrl || null,
+      count: tracks.length,
+      playlist: result.playlist || null
     };
-
-    queue.textChannel = textChannel;
-
-    queue.songs.push(audioItem);
-
-    if (
-      !queue.current &&
-      !queue.starting &&
-      !queue.advancing
-    ) {
-      await this.start(guild.id);
-    }
-
-    return audioItem;
   }
 
   // =========================
-  // SHARED EFFECTS
+  // ADD AUDIO URL
   // =========================
 
-  getFilters(effect) {
-    const filters = {
-      normal: [],
-
-      nightcore: [
-        "asetrate=48000*1.25",
-        "aresample=48000",
-        "atempo=0.8"
-      ],
-
-      x1: [],
-
-      x125: [
-        "atempo=1.25"
-      ],
-
-      x15: [
-        "atempo=1.5"
-      ],
-
-      x2: [
-        "atempo=2.0"
-      ],
-
-      bassboost: [
-        "bass=g=10"
-      ],
-
-      vaporwave: [
-        "asetrate=48000*0.8",
-        "aresample=48000",
-        "atempo=1.25"
-      ],
-
-      "8d": [
-        "apulsator=hz=0.125"
-      ],
-
-      karaoke: [
-        "stereotools=mlev=0.03"
-      ],
-
-      pitchup: [
-        "asetrate=48000*1.2",
-        "aresample=48000",
-        "atempo=0.833333"
-      ],
-
-      pitchdown: [
-        "asetrate=48000*0.8",
-        "aresample=48000",
-        "atempo=1.25"
-      ]
-    };
-
-    return filters[effect] || [];
-  }
-
-  // =========================
-  // CLEANUP
-  // =========================
-
-  cleanupProcess(queue) {
-    if (queue.source) {
-      queue.source.destroy();
-      queue.source = null;
-    }
-
-    if (queue.process) {
-      const process = queue.process;
-
-      queue.process = null;
-
-      if (
-        process.exitCode === null &&
-        !process.killed
-      ) {
-        process.kill();
-      }
-    }
-
-    queue.resource = null;
-  }
-
-  // =========================
-  // START PLAYBACK
-  // =========================
-
-  async start(guildId) {
-    const queue = this.getQueue(guildId);
-
-    if (
-      queue.destroyed ||
-      queue.starting ||
-      queue.advancing
-    ) {
-      return;
-    }
-
-    if (!queue.current && !queue.songs.length) {
-      return;
-    }
-
-    if (!ffmpegPath) {
-      throw new Error("Không tìm thấy FFmpeg!");
-    }
-
-    queue.starting = true;
-
-    const generation = ++queue.generation;
-
-    let failed = false;
-
-    try {
-      if (!queue.current) {
-        queue.current = queue.songs.shift();
-      }
-
-      const item = queue.current;
-
-      const filters = this.getFilters(queue.effect);
-
-      const args = [
-        "-hide_banner",
-        "-loglevel", "error"
-      ];
-
-      let source = null;
-
-      // LOCAL AUDIO
-      if (item.type === "audio") {
-        args.push("-i", item.filePath);
-      }
-
-      // YOUTUBE MUSIC
-      else {
-        source = await play.stream(item.url);
-
-        if (
-          generation !== queue.generation ||
-          queue.destroyed
-        ) {
-          source.stream.destroy();
-          return;
-        }
-
-        queue.source = source.stream;
-
-        args.push("-i", "pipe:0");
-      }
-
-      args.push("-vn");
-
-      if (filters.length) {
-        args.push("-af", filters.join(","));
-      }
-
-      args.push(
-        "-f", "s16le",
-        "-ar", "48000",
-        "-ac", "2",
-        "pipe:1"
+  async addAudio(guild, voiceChannel, audioUrl, textChannel, requester) {
+    if (!/^https?:\/\//i.test(audioUrl || "")) {
+      throw new Error(
+        "Audio Lavalink cần URL HTTP/HTTPS có thể truy cập được từ Lavalink Server."
       );
-
-      const ffmpeg = spawn(ffmpegPath, args, {
-        stdio: ["pipe", "pipe", "ignore"]
-      });
-
-      queue.process = ffmpeg;
-
-      if (source) {
-        source.stream.on("error", error => {
-          console.error("ARIZU SOURCE ERROR:", error);
-
-          if (queue.current === item) {
-            queue.player.stop(true);
-          }
-        });
-
-        source.stream.pipe(ffmpeg.stdin);
-      }
-
-      ffmpeg.stdin?.on("error", error => {
-        if (error.code !== "EPIPE") {
-          console.error("ARIZU FFMPEG INPUT ERROR:", error);
-        }
-      });
-
-      ffmpeg.on("error", error => {
-        console.error("ARIZU FFMPEG ERROR:", error);
-
-        if (queue.current === item) {
-          queue.player.stop(true);
-        }
-      });
-
-      ffmpeg.on("close", code => {
-        if (
-          code !== 0 &&
-          queue.current === item &&
-          !queue.destroyed
-        ) {
-          console.error(
-            "ARIZU FFMPEG EXIT CODE:",
-            code
-          );
-
-          queue.player.stop(true);
-        }
-      });
-
-      const resource = createAudioResource(
-        ffmpeg.stdout,
-        {
-          inputType: StreamType.Raw,
-          inlineVolume: true,
-          metadata: item
-        }
-      );
-
-      resource.volume.setVolume(queue.volume / 100);
-
-      queue.resource = resource;
-
-      queue.connection?.subscribe(queue.player);
-
-      queue.player.play(resource);
-
-      console.log(
-        item.type === "audio"
-          ? `🔊 ARIZU AUDIO: ${item.fileName}`
-          : `🎵 ARIZU MUSIC: ${item.title}`
-      );
-
-    } catch (error) {
-      console.error("ARIZU START ERROR:", error);
-
-      queue.current = null;
-
-      this.cleanupProcess(queue);
-
-      failed = true;
-
-    } finally {
-      queue.starting = false;
-
-      if (queue.pendingAdvance) {
-        queue.pendingAdvance = false;
-
-        this.next(guildId);
-
-        return;
-      }
     }
 
-    if (
-      failed &&
-      queue.songs.length &&
-      !queue.destroyed
-    ) {
-      this.start(guildId).catch(console.error);
-    }
-  }
+    const player = await this.connect(
+      guild,
+      voiceChannel,
+      textChannel
+    );
 
-  // =========================
-  // NEXT
-  // =========================
+    const result = await player.search({
+      query: audioUrl
+    }, requester);
 
-  next(guildId) {
-    const queue = this.queues.get(guildId);
-
-    if (
-      !queue ||
-      queue.destroyed ||
-      queue.advancing
-    ) {
-      return;
+    if (!result?.tracks?.length) {
+      throw new Error("Lavalink không tải được audio URL!");
     }
 
-    if (queue.starting) {
-      queue.pendingAdvance = true;
-      return;
+    await player.queue.add(result.tracks[0]);
+
+    if (!player.playing && !player.paused) {
+      await player.play();
     }
 
-    queue.advancing = true;
-
-    const finished = queue.current;
-
-    if (finished && finished.type !== "audio") {
-      if (queue.repeat === "song") {
-        queue.songs.unshift(finished);
-
-      } else {
-        queue.history.push(finished);
-
-        if (queue.history.length > 20) {
-          queue.history.shift();
-        }
-
-        if (queue.repeat === "queue") {
-          queue.songs.push(finished);
-        }
-      }
-    }
-
-    queue.current = null;
-
-    queue.generation++;
-
-    this.cleanupProcess(queue);
-
-    queue.advancing = false;
-
-    if (queue.songs.length) {
-      this.start(guildId).catch(error => {
-        console.error("ARIZU NEXT ERROR:", error);
-      });
-    }
+    return result.tracks[0];
   }
 
   // =========================
   // SKIP
   // =========================
 
-  skip(guildId) {
-    const queue = this.getQueue(guildId);
+  async skip(guildId) {
+    const player = this.getPlayer(guildId);
 
-    if (!queue.current) {
-      throw new Error("Không có nội dung đang phát!");
+    if (!player.queue.current) {
+      throw new Error("Không có bài hát đang phát!");
     }
 
-    if (queue.starting) {
-      queue.generation++;
-
-      queue.current = null;
-
-      this.cleanupProcess(queue);
-
-      queue.pendingAdvance = true;
-
-      queue.player.stop(true);
-
-      return true;
-    }
-
-    queue.player.stop(true);
-
-    if (queue.player.state.status === AudioPlayerStatus.Idle) {
-      this.next(guildId);
-    }
-
+    await player.skip();
     return true;
   }
 
   // =========================
-  // PAUSE
+  // PAUSE / RESUME
   // =========================
 
-  pause(guildId) {
-    return this.getQueue(guildId).player.pause();
+  async pause(guildId) {
+    const player = this.getPlayer(guildId);
+    await player.pause();
+    return true;
   }
 
-  // =========================
-  // RESUME
-  // =========================
-
-  resume(guildId) {
-    return this.getQueue(guildId).player.unpause();
+  async resume(guildId) {
+    const player = this.getPlayer(guildId);
+    await player.resume();
+    return true;
   }
 
   // =========================
   // PREVIOUS
   // =========================
 
-  previous(guildId) {
-    const queue = this.getQueue(guildId);
+  async previous(guildId) {
+    const player = this.getPlayer(guildId);
 
-    if (!queue.history.length) {
+    const previousTrack = player.queue.previous?.[
+      player.queue.previous.length - 1
+    ];
+
+    if (!previousTrack) {
       throw new Error("Không có bài hát trước đó!");
     }
 
-    const previousSong = queue.history.pop();
+    await player.queue.add(previousTrack, 0);
+    await player.skip();
 
-    if (queue.current) {
-      queue.songs.unshift(queue.current);
-    }
-
-    queue.songs.unshift(previousSong);
-
-    queue.current = null;
-
-    queue.generation++;
-
-    this.cleanupProcess(queue);
-
-    queue.player.stop(true);
-
-    if (
-      queue.player.state.status === AudioPlayerStatus.Idle &&
-      !queue.starting
-    ) {
-      this.start(guildId).catch(console.error);
-    }
-
-    return previousSong;
+    return previousTrack;
   }
 
   // =========================
@@ -694,40 +289,35 @@ class MusicManager {
   // =========================
 
   shuffle(guildId) {
-    const queue = this.getQueue(guildId);
+    const player = this.getPlayer(guildId);
 
-    for (
-      let i = queue.songs.length - 1;
-      i > 0;
-      i--
-    ) {
-      const j = Math.floor(Math.random() * (i + 1));
+    const tracks = player.queue.tracks;
 
-      [
-        queue.songs[i],
-        queue.songs[j]
-      ] = [
-        queue.songs[j],
-        queue.songs[i]
-      ];
+    if (!tracks || tracks.length < 2) {
+      throw new Error("Không đủ bài hát để xáo trộn!");
     }
 
-    return queue.songs;
+    for (let i = tracks.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+
+      [tracks[i], tracks[j]] = [tracks[j], tracks[i]];
+    }
+
+    return tracks;
   }
 
   // =========================
   // REPEAT
   // =========================
 
-  setRepeat(guildId, mode) {
-    const queue = this.getQueue(guildId);
+  async setRepeat(guildId, mode) {
+    const player = this.getPlayer(guildId);
 
-    if (!["off", "song", "queue"].includes(mode)) {
-      throw new Error("Chế độ repeat không hợp lệ!");
+    if (!["off", "track", "queue"].includes(mode)) {
+      throw new Error("Chế độ lặp không hợp lệ!");
     }
 
-    queue.repeat = mode;
-
+    await player.setRepeatMode(mode);
     return mode;
   }
 
@@ -735,8 +325,8 @@ class MusicManager {
   // VOLUME
   // =========================
 
-  setVolume(guildId, volume) {
-    const queue = this.getQueue(guildId);
+  async setVolume(guildId, volume) {
+    const player = this.getPlayer(guildId);
 
     const value = Number(volume);
 
@@ -746,21 +336,20 @@ class MusicManager {
 
     const next = Math.max(0, Math.min(100, value));
 
-    queue.volume = next;
+    await player.setVolume(next);
 
-    if (queue.resource?.volume) {
-      queue.resource.volume.setVolume(next / 100);
-    }
+    this.volumes.set(guildId, next);
 
     return next;
   }
 
   // =========================
-  // EFFECT
+  // EFFECTS
   // =========================
 
-  setEffect(guildId, effect) {
-    const queue = this.getQueue(guildId);
+  async setEffect(guildId, effect) {
+    const player = this.getPlayer(guildId);
+    const filter = player.filterManager;
 
     const validEffects = [
       "normal",
@@ -781,28 +370,56 @@ class MusicManager {
       throw new Error("Hiệu ứng không hợp lệ!");
     }
 
-    queue.effect = effect;
+    // Reset filter cũ trước khi áp dụng filter mới.
+    await filter.resetFilters();
 
-    if (queue.current) {
-      const current = queue.current;
+    switch (effect) {
+      case "normal":
+      case "x1":
+        break;
 
-      queue.songs.unshift(current);
+      case "nightcore":
+        await filter.toggleNightcore(1.25, 1.25, 1);
+        break;
 
-      queue.current = null;
+      case "x125":
+        await filter.setSpeed(1.25);
+        break;
 
-      queue.generation++;
+      case "x15":
+        await filter.setSpeed(1.5);
+        break;
 
-      this.cleanupProcess(queue);
+      case "x2":
+        await filter.setSpeed(2);
+        break;
 
-      queue.player.stop(true);
+      case "bassboost":
+        await filter.setEQPreset("BassboostMedium");
+        break;
 
-      if (
-        queue.player.state.status === AudioPlayerStatus.Idle &&
-        !queue.starting
-      ) {
-        this.start(guildId).catch(console.error);
-      }
+      case "vaporwave":
+        await filter.toggleVaporwave();
+        break;
+
+      case "8d":
+        await filter.toggleRotation(0.2);
+        break;
+
+      case "karaoke":
+        await filter.toggleKaraoke();
+        break;
+
+      case "pitchup":
+        await filter.setPitch(1.2);
+        break;
+
+      case "pitchdown":
+        await filter.setPitch(0.8);
+        break;
     }
+
+    this.effects.set(guildId, effect);
 
     return effect;
   }
@@ -812,38 +429,37 @@ class MusicManager {
   // =========================
 
   getQueueInfo(guildId) {
-    const queue = this.getQueue(guildId);
+    const player = this.getPlayer(guildId);
 
     return {
-      current: queue.current,
-      songs: queue.songs,
-      history: queue.history,
-      volume: queue.volume,
-      repeat: queue.repeat,
-      effect: queue.effect
+      current: player.queue.current,
+      songs: player.queue.tracks,
+      history: player.queue.previous,
+      volume: player.volume,
+      repeat: player.repeatMode,
+      effect: this.effects.get(guildId) || "normal"
     };
   }
 
   // =========================
-  // LEAVE
+  // STOP / LEAVE
   // =========================
 
-  destroy(guildId) {
-    const queue = this.queues.get(guildId);
+  async stop(guildId) {
+    const player = this.getPlayer(guildId);
+    await player.stopPlaying(true, false);
+    return true;
+  }
 
-    if (!queue) return;
+  async destroy(guildId) {
+    const player = this.getManager().getPlayer(guildId);
 
-    queue.destroyed = true;
+    if (!player) return;
 
-    queue.generation++;
+    await player.destroy();
 
-    queue.player.stop(true);
-
-    this.cleanupProcess(queue);
-
-    queue.connection?.destroy();
-
-    this.queues.delete(guildId);
+    this.effects.delete(guildId);
+    this.volumes.delete(guildId);
   }
 }
 
