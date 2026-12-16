@@ -5,7 +5,7 @@ const { iceEmbed } = require("../../utils/embeds");
 module.exports = {
   name: "play",
   category: "Am nhac",
-  description: "Phát nhạc hoặc thêm bài hát vào danh sách.",
+  description: "Phát nhạc bằng hệ thống ARIZU Lavalink.",
 
   async execute(message, args, client) {
     if (!args.length) {
@@ -19,17 +19,19 @@ module.exports = {
       });
     }
 
-    const voiceChannel = message.member.voice.channel;
+    const voiceChannel = message.member?.voice?.channel;
 
     if (!voiceChannel) {
-      return message.reply("❄️ Bạn cần vào kênh thoại trước khi phát nhạc!");
+      return message.reply(
+        "❄️ Bạn cần vào kênh thoại trước khi phát nhạc!"
+      );
     }
 
     const permissions = voiceChannel.permissionsFor(client.user);
 
-    if (!permissions || !permissions.has(["Connect", "Speak"])) {
+    if (!permissions?.has(["Connect", "Speak"])) {
       return message.reply(
-        "❄️ Bot cần quyền Connect và Speak trong kênh thoại!"
+        "❄️ Bot cần quyền Connect và Speak!"
       );
     }
 
@@ -37,7 +39,10 @@ module.exports = {
 
     const loading = await message.reply({
       embeds: [
-        iceEmbed("❄️ ARIZU • MUSIC", "Đang tìm kiếm bài hát...")
+        iceEmbed(
+          "❄️ ARIZU • LAVALINK",
+          "Đang tìm kiếm bài hát trên Lavalink..."
+        )
       ]
     });
 
@@ -46,41 +51,44 @@ module.exports = {
         message.guild,
         voiceChannel,
         query,
-        message.channel
+        message.channel,
+        message.author
       );
 
-      const queue = music.getQueue(message.guild.id);
+      const queue = music.getQueueInfo(message.guild.id);
 
       const embed = iceEmbed(
         "❄️ ARIZU • MUSIC PLAYER",
-        `**${song.title}**\n\n` +
-        `⏱️ Thời lượng: ${song.duration}\n` +
-        `👤 Yêu cầu bởi: ${message.author}\n` +
-        `🔊 Âm lượng: ${queue.volume}%\n` +
-        `🎧 Hiệu ứng: ${queue.effect}`
+        [
+          `🎵 **${song.title}**`,
+          "",
+          `⏱️ Thời lượng: **${song.duration || "Unknown"}**`,
+          `👤 Yêu cầu: ${message.author}`,
+          `🔊 Âm lượng: **${queue.volume}%**`,
+          `🎧 Hiệu ứng: **${queue.effect}**`,
+          "",
+          `📋 Hàng đợi: **${queue.songs.length}**`,
+          queue.current?.title === song.title
+            ? "▶️ Đang phát"
+            : "➕ Đã thêm vào hàng đợi"
+        ].join("\n")
       );
 
       if (song.thumbnail) {
         embed.setThumbnail(song.thumbnail);
       }
 
-      embed.addFields({
-        name: "📋 Trạng thái",
-        value:
-          queue.current === song
-            ? "▶️ Đang phát"
-            : `➕ Đã thêm vào hàng đợi (${queue.songs.length})`
-      });
-
       await loading.edit({
         content: null,
         embeds: [embed]
       });
+
     } catch (error) {
-      console.error("❌ ARIZU MUSIC ERROR:", error);
+      console.error("ARIZU LAVALINK PLAY ERROR:", error);
 
       await loading.edit({
-        content: `❄️ Lỗi phát nhạc: \`${String(error.message || error).slice(0, 300)}\``,
+        content:
+          `❄️ Lỗi Lavalink: \`${String(error.message || error).slice(0, 300)}\``,
         embeds: []
       }).catch(() => {});
     }
