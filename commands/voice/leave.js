@@ -1,55 +1,41 @@
 
+const audio = require("../../utils/audioManager");
+
 module.exports = {
   name: "leave",
   category: "voice",
-  description: "Dừng phát nhạc và rời phòng thoại.",
+  description: "Cho bot rời khỏi phòng thoại.",
 
-  async execute(message, args, client) {
-    const voiceChannel = message.member?.voice?.channel;
-
-    if (!voiceChannel) {
-      return message.reply(
-        "❄️ Bạn cần vào phòng thoại trước!"
-      );
-    }
-
-    const player = client.lavalink?.getPlayer(
-      message.guild.id
-    );
-
-    if (!player) {
-      return message.reply(
-        "❄️ ARIZU hiện không kết nối phòng thoại nào!"
-      );
-    }
-
-    if (
-      player.voiceChannelId &&
-      player.voiceChannelId !== voiceChannel.id
-    ) {
-      return message.reply(
-        "❄️ Bạn cần ở cùng phòng thoại với ARIZU!"
-      );
-    }
+  async execute(message) {
+    const sendPrivate = async (content) => {
+      try {
+        await message.author.send(content);
+      } catch {
+        await message.reply(content).catch(() => {});
+      }
+    };
 
     try {
-      await player.destroy("ARIZU leave command");
+      const botVoiceChannel =
+        message.guild.members.me?.voice?.channel;
 
-      return message.reply({
-        content:
-          "❄️ **ARIZU AUDIO SYSTEM**\n\n" +
-          "⏹️ Đã dừng phát nhạc và Audio.\n" +
-          "🗑️ Đã xóa Player và hàng đợi.\n" +
-          "🔌 Đã rời phòng thoại."
-      });
+      if (!botVoiceChannel) {
+        return sendPrivate(
+          "❄️ ARIZU hiện không ở trong phòng thoại nào."
+        );
+      }
 
+      await audio.leave(message.guild);
+
+      return sendPrivate(
+        `❄️ ARIZU đã rời phòng thoại **${botVoiceChannel.name}**.`
+      );
     } catch (error) {
       console.error("ARIZU LEAVE ERROR:", error);
 
-      return message.reply(
-        `❄️ Không thể rời phòng thoại: \`${error.message}\``
+      return sendPrivate(
+        `❄️ Không thể rời phòng thoại: ${error.message}`
       );
     }
   }
 };
-
