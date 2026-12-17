@@ -344,4 +344,9 @@ client.lavalink = new LavalinkManager({
   autoSkip: false
 });
 
+client.on("raw", (data) => {
+  client.lavalink.sendRawData(data).catch(console.error);
+});
+
+
 client.login(process.env.DISCORD_TOKEN);
