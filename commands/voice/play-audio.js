@@ -1,22 +1,23 @@
 
-const music = require("../../utils/musicManager");
+const audio = require("../../utils/audioManager");
 
 module.exports = {
   name: "play-audio",
   category: "voice",
-  description: "Phát file âm thanh trong assets/audio.",
+  description: "Phát file hoặc link âm thanh qua Lavalink.",
 
   async execute(message, args) {
     const voiceChannel = message.member?.voice?.channel;
 
     if (!voiceChannel) {
-      return message.reply("❄️ Bạn cần vào phòng thoại trước.");
+      return message.reply("❄️ Bạn cần vào phòng thoại trước!");
     }
 
     if (!args.length) {
       return message.reply(
-        "Cách dùng: `arizu.play-audio ten-file.mp3`\n" +
-        "File phải nằm trong `assets/audio/`."
+        "❄️ Cách sử dụng:\n" +
+        "`arizu.play-audio ten-file.mp3`\n" +
+        "`arizu.play-audio https://example.com/music.mp3`"
       );
     }
 
@@ -26,27 +27,45 @@ module.exports = {
 
     if (!permissions?.has(["Connect", "Speak"])) {
       return message.reply(
-        "❄️ Bot cần quyền Connect và Speak."
+        "❄️ Bot cần quyền Connect và Speak!"
       );
     }
 
-    try {
-      const result = await music.addAudio(
-        message.guild,
-        voiceChannel,
-        args[0],
-        message.channel
-      );
+    const input = args[0];
 
-      return message.reply(
-        `🔊 ARIZU đã nhận **${result.title}**.`
-      );
+    try {
+      let result;
+
+      if (/^https?:\/\//i.test(input)) {
+        result = await audio.playUrl(
+          message.guild,
+          voiceChannel,
+          input,
+          message.channel,
+          message.author
+        );
+      } else {
+        result = await audio.playFile(
+          message.guild,
+          voiceChannel,
+          input,
+          message.channel,
+          message.author
+        );
+      }
+
+      return message.reply({
+        content:
+          `🔊 **ARIZU • AUDIO**\n` +
+          `🎵 ${result.title}\n` +
+          `📋 Đã thêm vào hàng đợi Lavalink.`
+      });
 
     } catch (error) {
-      console.error("ARIZU AUDIO ERROR:", error);
+      console.error("ARIZU PLAY AUDIO ERROR:", error);
 
       return message.reply(
-        `❄️ Không phát được âm thanh: ${error.message}`
+        `❄️ Không thể thêm âm thanh: ${error.message}`
       );
     }
   }
