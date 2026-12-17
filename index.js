@@ -348,6 +348,31 @@ client.on("raw", (data) => {
   client.lavalink.sendRawData(data).catch(console.error);
 });
 
+client.lavalink.on("trackEnd", async (player, track, payload) => {
+  const reason = payload?.reason;
+
+  if (reason === "finished" || reason === "loadFailed") {
+    try {
+      await musicManager.next(player.guildId);
+    } catch (error) {
+      console.error("Lỗi chuyển bài:", error);
+    }
+  }
+});
+
+client.lavalink.on("queueEnd", (player) => {
+  console.log(`🎵 Hàng chờ đã kết thúc: ${player.guildId}`);
+});
+
+client.lavalink.nodeManager.on("connect", (node) => {
+  console.log(`✅ Lavalink đã kết nối: ${node.id}`);
+});
+
+client.lavalink.nodeManager.on("error", (node, error) => {
+  console.error(`❌ Lavalink lỗi (${node.id}):`, error);
+});
+
+
 client.once("ready", async () => {
   console.log(`❄️ Arizu đã online: ${client.user.tag}`);
 
