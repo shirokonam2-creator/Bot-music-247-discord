@@ -1,6 +1,9 @@
 
 require("dotenv").config();
 
+const { LavalinkManager } = require("lavalink-client");
+const musicManager = require("./utils/musicManager");
+
 const {
   Client,
   GatewayIntentBits,
