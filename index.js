@@ -348,5 +348,15 @@ client.on("raw", (data) => {
   client.lavalink.sendRawData(data).catch(console.error);
 });
 
+client.once("ready", async () => {
+  console.log(`❄️ Arizu đã online: ${client.user.tag}`);
+
+  try {
+    await client.lavalink.init(client.user);
+    console.log("🎵 Đã khởi tạo Lavalink!");
+  } catch (error) {
+    console.error("❌ Không thể khởi tạo Lavalink:", error);
+  }
+});
 
 client.login(process.env.DISCORD_TOKEN);
