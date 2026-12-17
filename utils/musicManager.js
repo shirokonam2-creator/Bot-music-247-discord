@@ -1,111 +1,53 @@
 
 class MusicManager {
   constructor() {
+    this.queues = new Map();
     this.client = null;
-    this.effects = new Map();
-    this.volumes = new Map();
   }
 
-  // =========================
-  // INITIALIZE
-  // =========================
-
-  init(client) {
-    if (!client?.lavalink) {
-      throw new Error("Lavalink chưa được khởi tạo trong index.js!");
-    }
-
+  setClient(client) {
     this.client = client;
-    console.log("❄️ ARIZU MUSIC ENGINE READY");
   }
 
-  getManager() {
-    if (!this.client?.lavalink) {
-      throw new Error("Music Engine chưa được khởi tạo!");
+  getQueue(guildId) {
+    if (!this.queues.has(guildId)) {
+      this.queues.set(guildId, {
+        songs: [],
+        current: null,
+        history: [],
+        volume: 50,
+        repeat: "off",
+        effect: "normal",
+        textChannel: null
+      });
     }
 
-    return this.client.lavalink;
+    return this.queues.get(guildId);
   }
 
   getPlayer(guildId) {
-    const player = this.getManager().getPlayer(guildId);
+    const player = this.client?.lavalink?.getPlayer(guildId);
 
     if (!player) {
-      throw new Error("Bot chưa tham gia phòng thoại!");
+      throw new Error("Chưa có Lavalink player!");
     }
 
     return player;
   }
 
-  // =========================
-  // QUEUE
-  // =========================
-
-  getQueue(guildId) {
-    const player = this.getManager().getPlayer(guildId);
-
-    if (!player) {
-      return {
-        current: null,
-        songs: [],
-        history: [],
-        volume: this.volumes.get(guildId) ?? 50,
-        repeat: "off",
-        effect: this.effects.get(guildId) ?? "normal"
-      };
+  async connect(guild, voiceChannel, textChannel) {
+    if (!this.client?.lavalink?.useable) {
+      throw new Error("Lavalink chưa kết nối!");
     }
 
-    return {
-      current: player.queue.current || null,
-      songs: player.queue.tracks || [],
-      history: player.queue.previous || [],
-      volume: player.volume,
-      repeat: player.repeatMode,
-      effect: this.effects.get(guildId) ?? "normal"
-    };
-  }
-
-  getQueueInfo(guildId) {
-    return this.getQueue(guildId);
-  }
-
-  // =========================
-  // CONNECT
-  // =========================
-
-  async connect(guild, voiceChannel, textChannel = null) {
-    if (!guild || !voiceChannel) {
-      throw new Error("Không tìm thấy máy chủ hoặc phòng thoại!");
-    }
-
-    const manager = this.getManager();
-
-    if (!manager.useable) {
-      throw new Error("Lavalink Node chưa kết nối!");
-    }
-
-    let player = manager.getPlayer(guild.id);
-
-    if (!player) {
-      player = manager.createPlayer({
-        guildId: guild.id,
-        voiceChannelId: voiceChannel.id,
-        textChannelId: textChannel?.id || null,
-        selfDeaf: true,
-        volume: this.volumes.get(guild.id) ?? 50
-      });
-    } else {
-      if (player.voiceChannelId !== voiceChannel.id) {
-        await player.changeVoiceState({
-          voiceChannelId: voiceChannel.id,
-          selfDeaf: true
-        });
-      }
-
-      if (textChannel) {
-        player.textChannelId = textChannel.id;
-      }
-    }
+    const player = this.client.lavalink.createPlayer({
+      guildId: guild.id,
+      voiceChannelId: voiceChannel.id,
+      textChannelId: textChannel?.id || voiceChannel.id,
+      selfDeaf: true,
+      selfMute: false,
+      volume: this.getQueue(guild.id).volume
+    });
 
     if (!player.connected) {
       await player.connect();
@@ -114,79 +56,29 @@ class MusicManager {
     return player;
   }
 
-  // =========================
-  // SEARCH RESULT
-  // =========================
-
-  formatResult(result) {
-    if (!result?.tracks?.length) {
-      throw new Error("Không tìm thấy bài hát!");
-    }
-
-    const track = result.tracks[0];
-
-    return {
-      type: "music",
-      tracks: result.tracks,
-      playlist: result.playlist || null,
-      title: track.info.title,
-      url: track.info.uri,
-      duration: track.info.duration,
-      thumbnail: track.info.artworkUrl || null
-    };
-  }
-
-  // =========================
-  // ADD MUSIC
-  // =========================
-
-  async add(guild, voiceChannel, query, textChannel, requester) {
-    if (!query || !query.trim()) {
+  async search(query) {
+    if (!query?.trim()) {
       throw new Error("Bạn chưa nhập tên bài hát!");
     }
 
-    const player = await this.connect(
-      guild,
-      voiceChannel,
-      textChannel
-    );
-
-    const result = await player.search({
-      query: query.trim(),
-      source: "youtube"
-    }, requester);
+    const result = await this.client.lavalink.search({
+      query: query.startsWith("http")
+        ? query
+        : `ytsearch:${query}`,
+      source: "youtube",
+      requester: null
+    });
 
     if (!result?.tracks?.length) {
       throw new Error("Không tìm thấy bài hát!");
     }
 
-    await player.queue.add(result.tracks);
-
-    if (!player.playing && !player.paused) {
-      await player.play();
-    }
-
-    return {
-      type: "music",
-      title: result.tracks[0].info.title,
-      url: result.tracks[0].info.uri,
-      duration: result.tracks[0].info.duration,
-      thumbnail: result.tracks[0].info.artworkUrl || null,
-      count: result.tracks.length,
-      playlist: result.playlist || null
-    };
+    return result.tracks[0];
   }
 
-  // =========================
-  // ADD AUDIO URL
-  // =========================
-
-  async addAudio(guild, voiceChannel, audioUrl, textChannel, requester) {
-    if (!/^https?:\/\//i.test(audioUrl || "")) {
-      throw new Error(
-        "Audio cần đường dẫn HTTP/HTTPS công khai mà Lavalink có thể truy cập."
-      );
-    }
+  async add(guild, voiceChannel, query, textChannel) {
+    const track = await this.search(query);
+    const queue = this.getQueue(guild.id);
 
     const player = await this.connect(
       guild,
@@ -194,253 +86,212 @@ class MusicManager {
       textChannel
     );
 
-    const result = await player.search({
-      query: audioUrl
-    }, requester);
+    const song = {
+      type: "music",
+      title: track.info.title,
+      duration: track.info.duration,
+      thumbnail: track.info.artworkUrl || null,
+      track
+    };
+
+    queue.textChannel = textChannel;
+    queue.songs.push(song);
+
+    if (!queue.current) {
+      await this.start(guild.id);
+    }
+
+    return song;
+  }
+
+  async addAudio(guild, voiceChannel, audioInfo, textChannel) {
+    const player = await this.connect(
+      guild,
+      voiceChannel,
+      textChannel
+    );
+
+    const result = await this.client.lavalink.search({
+      query: audioInfo.url,
+      source: "youtube",
+      requester: audioInfo.requester || null
+    });
 
     if (!result?.tracks?.length) {
-      throw new Error("Lavalink không tải được đường dẫn âm thanh!");
+      throw new Error("Lavalink không tải được URL audio!");
     }
 
     const track = result.tracks[0];
 
-    await player.queue.add(track);
+    const song = {
+      type: "audio",
+      title: `${audioInfo.fileName || track.info.title} <file music>`,
+      track
+    };
 
-    if (!player.playing && !player.paused) {
-      await player.play();
+    const queue = this.getQueue(guild.id);
+
+    queue.textChannel = textChannel;
+    queue.songs.push(song);
+
+    if (!queue.current) {
+      await this.start(guild.id);
     }
 
-    return track;
+    return song;
   }
 
-  // =========================
-  // SKIP
-  // =========================
+  async start(guildId) {
+    const queue = this.getQueue(guildId);
+
+    if (queue.current || !queue.songs.length) return;
+
+    const player = this.getPlayer(guildId);
+
+    const song = queue.songs.shift();
+
+    queue.current = song;
+
+    try {
+      await player.play({
+        clientTrack: song.track
+      });
+
+      await player.setVolume(queue.volume);
+
+      await this.applyEffect(guildId);
+    } catch (error) {
+      queue.current = null;
+      throw error;
+    }
+  }
+
+  async next(guildId) {
+    const queue = this.getQueue(guildId);
+
+    if (queue.current) {
+      if (queue.current.type === "music") {
+        queue.history.push(queue.current);
+      }
+
+      if (queue.repeat === "song") {
+        queue.songs.unshift(queue.current);
+      } else if (queue.repeat === "queue") {
+        queue.songs.push(queue.current);
+      }
+    }
+
+    queue.current = null;
+
+    if (queue.songs.length) {
+      await this.start(guildId);
+    }
+  }
 
   async skip(guildId) {
     const player = this.getPlayer(guildId);
 
-    if (!player.queue.current) {
-      throw new Error("Không có bài hát đang phát!");
+    if (!this.getQueue(guildId).current) {
+      throw new Error("Không có nhạc đang phát!");
     }
 
-    await player.skip();
-    return true;
+    await player.stopPlaying();
   }
 
-  // =========================
-  // PAUSE / RESUME
-  // =========================
-
   async pause(guildId) {
-    const player = this.getPlayer(guildId);
-
-    if (!player.playing) {
-      throw new Error("Hiện không có bài hát đang phát!");
-    }
-
-    await player.pause();
-    return true;
+    return this.getPlayer(guildId).pause();
   }
 
   async resume(guildId) {
-    const player = this.getPlayer(guildId);
-
-    if (!player.paused) {
-      throw new Error("Nhạc hiện không bị tạm dừng!");
-    }
-
-    await player.resume();
-    return true;
+    return this.getPlayer(guildId).resume();
   }
-
-  // =========================
-  // PREVIOUS
-  // =========================
-
-  async previous(guildId) {
-    const player = this.getPlayer(guildId);
-    const history = player.queue.previous || [];
-
-    if (!history.length) {
-      throw new Error("Không có bài hát trước đó!");
-    }
-
-    const previousTrack = history[history.length - 1];
-
-    await player.queue.add(previousTrack, 0);
-    await player.skip();
-
-    return previousTrack;
-  }
-
-  // =========================
-  // SHUFFLE
-  // =========================
-
-  shuffle(guildId) {
-    const player = this.getPlayer(guildId);
-    const tracks = player.queue.tracks;
-
-    if (!tracks || tracks.length < 2) {
-      throw new Error("Không đủ bài hát để xáo trộn!");
-    }
-
-    for (let i = tracks.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-
-      [tracks[i], tracks[j]] = [tracks[j], tracks[i]];
-    }
-
-    return tracks;
-  }
-
-  // =========================
-  // REPEAT
-  // =========================
-
-  async setRepeat(guildId, mode) {
-    const player = this.getPlayer(guildId);
-
-    if (!["off", "track", "queue"].includes(mode)) {
-      throw new Error("Chế độ lặp không hợp lệ!");
-    }
-
-    await player.setRepeatMode(mode);
-
-    return mode;
-  }
-
-  // =========================
-  // VOLUME
-  // =========================
 
   async setVolume(guildId, volume) {
-    const player = this.getPlayer(guildId);
-    const value = Number(volume);
+    const queue = this.getQueue(guildId);
 
-    if (!Number.isFinite(value)) {
-      throw new Error("Âm lượng không hợp lệ!");
-    }
+    queue.volume = Math.max(0, Math.min(100, Number(volume)));
 
-    const next = Math.max(0, Math.min(100, value));
+    await this.getPlayer(guildId).setVolume(queue.volume);
 
-    await player.setVolume(next);
-    this.volumes.set(guildId, next);
-
-    return next;
+    return queue.volume;
   }
 
-  // =========================
-  // EFFECTS
-  // =========================
+  async applyEffect(guildId) {
+    const queue = this.getQueue(guildId);
+    const player = this.getPlayer(guildId);
+
+    const effects = {
+      normal: {},
+      nightcore: { timescale: { speed: 1.25, pitch: 1.25 } },
+      x1: { timescale: { speed: 1, pitch: 1 } },
+      x125: { timescale: { speed: 1.25 } },
+      x15: { timescale: { speed: 1.5 } },
+      x2: { timescale: { speed: 2 } },
+      vaporwave: { timescale: { speed: 0.8, pitch: 0.8 } },
+      "8d": { rotation: { rotationHz: 0.2 } },
+      bassboost: {
+        equalizer: [
+          { band: 0, gain: 0.3 },
+          { band: 1, gain: 0.25 },
+          { band: 2, gain: 0.2 }
+        ]
+      }
+    };
+
+    await player.filterManager.setFilters(
+      effects[queue.effect] || {}
+    );
+  }
 
   async setEffect(guildId, effect) {
-    const player = this.getPlayer(guildId);
-    const filter = player.filterManager;
+    const queue = this.getQueue(guildId);
 
-    const validEffects = [
-      "normal",
-      "nightcore",
-      "x1",
-      "x125",
-      "x15",
-      "x2",
-      "bassboost",
-      "vaporwave",
-      "8d",
-      "karaoke",
-      "pitchup",
-      "pitchdown"
-    ];
+    queue.effect = effect;
 
-    if (!validEffects.includes(effect)) {
-      throw new Error("Hiệu ứng không hợp lệ!");
-    }
-
-    await filter.resetFilters();
-
-    switch (effect) {
-      case "normal":
-      case "x1":
-        break;
-
-      case "nightcore":
-        await filter.toggleNightcore(1.25, 1.25, 1);
-        break;
-
-      case "x125":
-        await filter.setSpeed(1.25);
-        break;
-
-      case "x15":
-        await filter.setSpeed(1.5);
-        break;
-
-      case "x2":
-        await filter.setSpeed(2);
-        break;
-
-      case "bassboost":
-        await filter.setEQPreset("BassboostMedium");
-        break;
-
-      case "vaporwave":
-        await filter.toggleVaporwave();
-        break;
-
-      case "8d":
-        await filter.toggleRotation(0.2);
-        break;
-
-      case "karaoke":
-        await filter.toggleKaraoke();
-        break;
-
-      case "pitchup":
-        await filter.setPitch(1.2);
-        break;
-
-      case "pitchdown":
-        await filter.setPitch(0.8);
-        break;
-    }
-
-    this.effects.set(guildId, effect);
+    await this.applyEffect(guildId);
 
     return effect;
   }
 
-  // =========================
-  // STOP
-  // =========================
-
-  async stop(guildId) {
-    const player = this.getPlayer(guildId);
-
-    await player.stopPlaying(true, false);
-
-    return true;
-  }
-
-  // =========================
-  // DESTROY / LEAVE
-  // =========================
-
-  async destroy(guildId) {
-    const manager = this.getManager();
-    const player = manager.getPlayer(guildId);
-
-    if (!player) {
-      return false;
+  async setRepeat(guildId, mode) {
+    if (!["off", "song", "queue"].includes(mode)) {
+      throw new Error("Chế độ lặp không hợp lệ!");
     }
 
-    await player.destroy();
+    this.getQueue(guildId).repeat = mode;
 
-    this.effects.delete(guildId);
-    this.volumes.delete(guildId);
+    return mode;
+  }
 
-    return true;
+  shuffle(guildId) {
+    const queue = this.getQueue(guildId);
+
+    for (let i = queue.songs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+
+      [queue.songs[i], queue.songs[j]] =
+        [queue.songs[j], queue.songs[i]];
+    }
+
+    return queue.songs;
+  }
+
+  getQueueInfo(guildId) {
+    return this.getQueue(guildId);
+  }
+
+  async leave(guildId) {
+    const player = this.client.lavalink.getPlayer(guildId);
+
+    if (player) {
+      await player.destroy();
+    }
+
+    this.queues.delete(guildId);
+  }
+
+  destroy(guildId) {
+    return this.leave(guildId);
   }
 }
 
