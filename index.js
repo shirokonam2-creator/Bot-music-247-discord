@@ -1,9 +1,6 @@
 
 require("dotenv").config();
 
-const { LavalinkManager } = require("lavalink-client");
-const musicManager = require("./utils/musicManager");
-
 const {
   Client,
   GatewayIntentBits,
@@ -15,7 +12,6 @@ const {
   ButtonStyle
 } = require("discord.js");
 
-const music = require("./utils/musicManager");
 const { LavalinkManager } = require("lavalink-client");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -27,6 +23,7 @@ const path = require("node:path");
 const requiredEnv = [
   "DISCORD_TOKEN",
   "CLIENT_ID",
+  "LAVALINK_HOST",
   "LAVALINK_SERVER_PASSWORD"
 ];
 
@@ -101,9 +98,14 @@ client.lavalink = new LavalinkManager({
   }
 });
 
-// Chuyển dữ liệu Discord Gateway sang Lavalink
-client.on("raw", packet => {
-  client.lavalink.sendRawData(packet);
+// =========================
+// LAVALINK RAW EVENT
+// =========================
+
+client.on("raw", data => {
+  client.lavalink.sendRawData(data).catch(error => {
+    console.error("ARIZU RAW ERROR:", error);
+  });
 });
 
 // =========================
@@ -124,20 +126,25 @@ if (fs.existsSync(commandsPath)) {
       const filePath = path.join(folderPath, file);
 
       try {
-        delete require.cache[require.resolve(filePath)];
-
         const command = require(filePath);
 
-        if (!command.name || typeof command.execute !== "function") {
+        if (
+          !command.name ||
+          typeof command.execute !== "function"
+        ) {
           console.warn(`⚠️ Bỏ qua: ${folder}/${file}`);
           continue;
         }
 
         client.commands.set(command.name, command);
+
         console.log(`✅ Loaded: ${folder}/${file}`);
 
       } catch (error) {
-        console.error(`❌ Lỗi load ${folder}/${file}:`, error);
+        console.error(
+          `❌ Lỗi load ${folder}/${file}:`,
+          error
+        );
       }
     }
   }
@@ -152,11 +159,39 @@ client.lavalink.nodeManager.on("connect", node => {
 });
 
 client.lavalink.nodeManager.on("error", (node, error) => {
-  console.error(`❌ Lavalink error [${node.id}]:`, error);
+  console.error(
+    `❌ Lavalink error [${node.id}]:`,
+    error
+  );
 });
 
 client.lavalink.nodeManager.on("disconnect", node => {
   console.log(`⚠️ Lavalink disconnected: ${node.id}`);
+});
+
+client.lavalink.on("trackStart", (player, track) => {
+  console.log(
+    `▶️ ARIZU PLAYING: ${track.info.title}`
+  );
+});
+
+client.lavalink.on("trackEnd", (player, track, payload) => {
+  console.log(
+    `⏹️ ARIZU TRACK END: ${track.info.title} | ${payload.reason}`
+  );
+});
+
+client.lavalink.on("trackError", (player, track, payload) => {
+  console.error(
+    "❌ ARIZU TRACK ERROR:",
+    payload
+  );
+});
+
+client.lavalink.on("queueEnd", player => {
+  console.log(
+    `🎵 ARIZU QUEUE END: ${player.guildId}`
+  );
 });
 
 // =========================
@@ -164,25 +199,31 @@ client.lavalink.nodeManager.on("disconnect", node => {
 // =========================
 
 client.once(Events.ClientReady, async readyClient => {
-  console.log(`✅ ${readyClient.user.tag} đã trực tuyến!`);
-
-  try {
-    await client.lavalink.init({ ...readyClient.user });
-
-// Khởi tạo bộ quản lý nhạc ARIZU
-music.init(client);
-
-console.log("❄️ ARIZU LAVALINK INITIALIZED");
-console.log("🎵 ARIZU MUSIC ENGINE READY");
-  } catch (error) {
-    console.error("❌ Lavalink initialization error:", error);
-  }
+  console.log(
+    `✅ ${readyClient.user.tag} đã trực tuyến!`
+  );
 
   console.log(`📌 Prefix: ${client.prefix}`);
 
   readyClient.user.setActivity("arizu.help", {
     type: 0
   });
+
+  try {
+    await client.lavalink.init({
+      id: readyClient.user.id,
+      username: readyClient.user.username
+    });
+
+    console.log("❄️ ARIZU LAVALINK INITIALIZED");
+    console.log("🎵 ARIZU MUSIC ENGINE READY");
+
+  } catch (error) {
+    console.error(
+      "❌ LAVALINK INITIALIZATION ERROR:",
+      error
+    );
+  }
 });
 
 // =========================
@@ -214,8 +255,12 @@ client.on(Events.MessageCreate, async message => {
 
   try {
     await command.execute(message, args, client);
+
   } catch (error) {
-    console.error(`Lỗi lệnh ${commandName}:`, error);
+    console.error(
+      `Lỗi lệnh ${commandName}:`,
+      error
+    );
 
     await message.reply({
       content: "❄️ Đã xảy ra lỗi. Vui lòng thử lại.",
@@ -233,12 +278,17 @@ client.on(Events.MessageCreate, async message => {
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isButton()) return;
 
-  if (!interaction.customId.startsWith("arizu:")) return;
+  if (!interaction.customId.startsWith("arizu:")) {
+    return;
+  }
 
   const parts = interaction.customId.split(":");
   const [, action, ownerId, change] = parts;
 
-  if (ownerId && interaction.user.id !== ownerId) {
+  if (
+    ownerId &&
+    interaction.user.id !== ownerId
+  ) {
     return interaction.reply({
       content: "❄️ Bảng điều khiển này thuộc về người đã gọi lệnh.",
       ephemeral: true
@@ -261,7 +311,7 @@ client.on(Events.InteractionCreate, async interaction => {
       });
     }
 
-    const current = player.volume;
+    const current = Number(player.volume || 50);
 
     const next = change === "set50"
       ? 50
@@ -320,68 +370,5 @@ client.on(Events.InteractionCreate, async interaction => {
 // =========================
 // LOGIN
 // =========================
-
-client.lavalink = new LavalinkManager({
-  nodes: [
-    {
-      id: "arizu-lavalink",
-      host: process.env.LAVALINK_HOST,
-      port: Number(process.env.LAVALINK_PORT || 443),
-      authorization: process.env.LAVALINK_PASSWORD,
-      secure: process.env.LAVALINK_SECURE === "true"
-    }
-  ],
-
-  sendToShard: (guildId, payload) => {
-    client.guilds.cache.get(guildId)?.shard?.send(payload);
-  },
-
-  client: {
-    id: process.env.CLIENT_ID,
-    username: "Arizu"
-  },
-
-  autoSkip: false
-});
-
-client.on("raw", (data) => {
-  client.lavalink.sendRawData(data).catch(console.error);
-});
-
-client.lavalink.on("trackEnd", async (player, track, payload) => {
-  const reason = payload?.reason;
-
-  if (reason === "finished" || reason === "loadFailed") {
-    try {
-      await musicManager.next(player.guildId);
-    } catch (error) {
-      console.error("Lỗi chuyển bài:", error);
-    }
-  }
-});
-
-client.lavalink.on("queueEnd", (player) => {
-  console.log(`🎵 Hàng chờ đã kết thúc: ${player.guildId}`);
-});
-
-client.lavalink.nodeManager.on("connect", (node) => {
-  console.log(`✅ Lavalink đã kết nối: ${node.id}`);
-});
-
-client.lavalink.nodeManager.on("error", (node, error) => {
-  console.error(`❌ Lavalink lỗi (${node.id}):`, error);
-});
-
-
-client.once("ready", async () => {
-  console.log(`❄️ Arizu đã online: ${client.user.tag}`);
-
-  try {
-    await client.lavalink.init(client.user);
-    console.log("🎵 Đã khởi tạo Lavalink!");
-  } catch (error) {
-    console.error("❌ Không thể khởi tạo Lavalink:", error);
-  }
-});
 
 client.login(process.env.DISCORD_TOKEN);
