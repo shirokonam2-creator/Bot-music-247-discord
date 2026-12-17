@@ -1,91 +1,98 @@
 
-const fs = require("node:fs");
 const path = require("node:path");
-const {
-  createAudioResource,
-  AudioPlayerStatus
-} = require("@discordjs/voice");
-
 const music = require("./musicManager");
 
 class AudioManager {
-  async join(guild, voiceChannel) {
-    if (!guild || !voiceChannel) {
-      throw new Error("Không tìm thấy máy chủ hoặc phòng thoại.");
-    }
+  // =========================
+  // JOIN VOICE
+  // =========================
 
-    return music.connect(guild, voiceChannel);
+  async join(guild, voiceChannel, textChannel = null) {
+    return music.connect(guild, voiceChannel, textChannel);
   }
 
-  async playFile(guild, voiceChannel, fileName, textChannel) {
+  // =========================
+  // PLAY AUDIO
+  // =========================
+
+  async playFile(guild, voiceChannel, fileName, textChannel, requester) {
     if (!fileName || path.basename(fileName) !== fileName) {
-      throw new Error("Tên file không hợp lệ.");
-    }
-
-    const audioDir = path.resolve("assets", "audio");
-    const filePath = path.resolve(audioDir, fileName);
-
-    if (!filePath.startsWith(audioDir + path.sep)) {
-      throw new Error("Đường dẫn không hợp lệ.");
-    }
-
-    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-      throw new Error("Không tìm thấy file âm thanh.");
+      throw new Error("Tên file không hợp lệ!");
     }
 
     if (!/\.(mp3|wav|ogg|flac)$/i.test(fileName)) {
-      throw new Error("Định dạng âm thanh không được hỗ trợ.");
+      throw new Error("Định dạng file không được hỗ trợ!");
     }
 
-    const connection = await this.join(guild, voiceChannel);
-    const queue = music.getQueue(guild.id);
+    const baseURL = process.env.AUDIO_BASE_URL;
 
-    if (
-      queue.current ||
-      queue.player.state.status !== AudioPlayerStatus.Idle
-    ) {
-      throw new Error("Trình phát đang bận.");
+    if (!baseURL) {
+      throw new Error("Thiếu AUDIO_BASE_URL trong Environment!");
     }
 
-    const resource = createAudioResource(filePath, {
-      inlineVolume: true,
-      metadata: {
-        type: "sound-effect",
-        fileName
-      }
-    });
+    let audioURL;
 
-    resource.volume.setVolume(queue.volume / 100);
+    try {
+      const base = baseURL.endsWith("/")
+        ? baseURL
+        : `${baseURL}/`;
 
-    queue.resource = resource;
-    queue.textChannel = textChannel || queue.textChannel;
+      audioURL = new URL(
+        encodeURIComponent(fileName),
+        base
+      ).toString();
+    } catch {
+      throw new Error("AUDIO_BASE_URL không hợp lệ!");
+    }
 
-    connection.subscribe(queue.player);
-    queue.player.play(resource);
+    const result = await music.addAudio(
+      guild,
+      voiceChannel,
+      audioURL,
+      textChannel,
+      requester
+    );
 
-    return { fileName };
+    return {
+      type: "audio",
+      fileName,
+      title: `${fileName} <file music>`,
+      url: audioURL,
+      track: result
+    };
   }
 
-  pause(guildId) {
-    return music.pause(guildId);
+  // =========================
+  // LEAVE VOICE
+  // =========================
+
+  async leave(guildId) {
+    return music.destroy(guildId);
   }
 
-  resume(guildId) {
-    return music.resume(guildId);
-  }
+  // =========================
+  // SHARED VOLUME
+  // =========================
 
-  stop(guildId) {
-    return music.getQueue(guildId).player.stop(true);
-  }
-
-  setVolume(guildId, volume) {
+  async setVolume(guildId, volume) {
     return music.setVolume(guildId, volume);
   }
 
-  leave(guildId) {
-    return music.destroy(guildId);
+  // =========================
+  // SHARED EFFECT
+  // =========================
+
+  async setEffect(guildId, effect) {
+    return music.setEffect(guildId, effect);
+  }
+
+  // =========================
+  // QUEUE
+  // =========================
+
+  getQueue(guildId) {
+    return music.getQueue(guildId);
   }
 }
 
 module.exports = new AudioManager();
-
