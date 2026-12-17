@@ -13,6 +13,7 @@ const {
 } = require("discord.js");
 
 const { LavalinkManager } = require("lavalink-client");
+const music = require("./utils/musicManager");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -50,6 +51,9 @@ const client = new Client({
 client.commands = new Collection();
 client.prefix = process.env.PREFIX || "arizu.";
 
+// Kết nối MusicManager với Discord Client
+music.setClient(client);
+
 // =========================
 // LAVALINK MANAGER
 // =========================
@@ -68,8 +72,7 @@ client.lavalink = new LavalinkManager({
   ],
 
   sendToShard: (guildId, payload) => {
-    const guild = client.guilds.cache.get(guildId);
-    guild?.shard?.send(payload);
+    client.guilds.cache.get(guildId)?.shard?.send(payload);
   },
 
   client: {
@@ -77,7 +80,8 @@ client.lavalink = new LavalinkManager({
     username: "ARIZU"
   },
 
-  autoSkip: true,
+  // ARIZU tự quản lý queue
+  autoSkip: false,
 
   playerOptions: {
     defaultSearchPlatform: "ytmsearch",
@@ -99,13 +103,11 @@ client.lavalink = new LavalinkManager({
 });
 
 // =========================
-// LAVALINK RAW EVENT
+// RAW DISCORD EVENT
 // =========================
 
 client.on("raw", data => {
-  client.lavalink.sendRawData(data).catch(error => {
-    console.error("ARIZU RAW ERROR:", error);
-  });
+  client.lavalink.sendRawData(data);
 });
 
 // =========================
@@ -128,10 +130,7 @@ if (fs.existsSync(commandsPath)) {
       try {
         const command = require(filePath);
 
-        if (
-          !command.name ||
-          typeof command.execute !== "function"
-        ) {
+        if (!command.name || typeof command.execute !== "function") {
           console.warn(`⚠️ Bỏ qua: ${folder}/${file}`);
           continue;
         }
@@ -141,10 +140,7 @@ if (fs.existsSync(commandsPath)) {
         console.log(`✅ Loaded: ${folder}/${file}`);
 
       } catch (error) {
-        console.error(
-          `❌ Lỗi load ${folder}/${file}:`,
-          error
-        );
+        console.error(`❌ Lỗi load ${folder}/${file}:`, error);
       }
     }
   }
@@ -159,39 +155,48 @@ client.lavalink.nodeManager.on("connect", node => {
 });
 
 client.lavalink.nodeManager.on("error", (node, error) => {
-  console.error(
-    `❌ Lavalink error [${node.id}]:`,
-    error
-  );
+  console.error(`❌ Lavalink ERROR [${node.id}]:`, error);
 });
 
 client.lavalink.nodeManager.on("disconnect", node => {
   console.log(`⚠️ Lavalink disconnected: ${node.id}`);
 });
 
+// Track bắt đầu
 client.lavalink.on("trackStart", (player, track) => {
-  console.log(
-    `▶️ ARIZU PLAYING: ${track.info.title}`
-  );
+  console.log(`▶️ ARIZU PLAYING: ${track.info.title}`);
 });
 
-client.lavalink.on("trackEnd", (player, track, payload) => {
+// Track kết thúc
+client.lavalink.on("trackEnd", async (player, track, payload) => {
+  const reason = payload?.reason;
+
   console.log(
-    `⏹️ ARIZU TRACK END: ${track.info.title} | ${payload.reason}`
+    `⏹️ ARIZU TRACK END: ${track.info.title} | ${reason}`
   );
+
+  // Chuyển bài trong queue riêng của ARIZU
+  if (["finished", "loadFailed", "stopped"].includes(reason)) {
+    try {
+      await music.next(player.guildId);
+    } catch (error) {
+      console.error("❌ ARIZU NEXT ERROR:", error);
+    }
+  }
 });
 
+// Track lỗi
 client.lavalink.on("trackError", (player, track, payload) => {
-  console.error(
-    "❌ ARIZU TRACK ERROR:",
-    payload
-  );
+  console.error("❌ ARIZU TRACK ERROR:", payload);
 });
 
+client.lavalink.on("trackStuck", (player, track, payload) => {
+  console.error("⚠️ ARIZU TRACK STUCK:", payload);
+});
+
+// Queue kết thúc
 client.lavalink.on("queueEnd", player => {
-  console.log(
-    `🎵 ARIZU QUEUE END: ${player.guildId}`
-  );
+  console.log(`🎵 ARIZU QUEUE EMPTY: ${player.guildId}`);
 });
 
 // =========================
@@ -199,10 +204,7 @@ client.lavalink.on("queueEnd", player => {
 // =========================
 
 client.once(Events.ClientReady, async readyClient => {
-  console.log(
-    `✅ ${readyClient.user.tag} đã trực tuyến!`
-  );
-
+  console.log(`✅ ${readyClient.user.tag} đã trực tuyến!`);
   console.log(`📌 Prefix: ${client.prefix}`);
 
   readyClient.user.setActivity("arizu.help", {
@@ -219,10 +221,7 @@ client.once(Events.ClientReady, async readyClient => {
     console.log("🎵 ARIZU MUSIC ENGINE READY");
 
   } catch (error) {
-    console.error(
-      "❌ LAVALINK INITIALIZATION ERROR:",
-      error
-    );
+    console.error("❌ LAVALINK INITIALIZATION ERROR:", error);
   }
 });
 
@@ -233,23 +232,17 @@ client.once(Events.ClientReady, async readyClient => {
 client.on(Events.MessageCreate, async message => {
   if (message.author.bot || !message.guild) return;
 
-  if (
-    !message.content.toLowerCase().startsWith(
-      client.prefix.toLowerCase()
-    )
-  ) return;
+  if (!message.content.toLowerCase().startsWith(
+    client.prefix.toLowerCase()
+  )) return;
 
-  const input = message.content
-    .slice(client.prefix.length)
-    .trim();
+  const input = message.content.slice(client.prefix.length).trim();
 
   const [commandName, ...args] = input.split(/\s+/);
 
   if (!commandName) return;
 
-  const command = client.commands.get(
-    commandName.toLowerCase()
-  );
+  const command = client.commands.get(commandName.toLowerCase());
 
   if (!command) return;
 
@@ -257,10 +250,7 @@ client.on(Events.MessageCreate, async message => {
     await command.execute(message, args, client);
 
   } catch (error) {
-    console.error(
-      `Lỗi lệnh ${commandName}:`,
-      error
-    );
+    console.error(`❌ Lỗi lệnh ${commandName}:`, error);
 
     await message.reply({
       content: "❄️ Đã xảy ra lỗi. Vui lòng thử lại.",
@@ -278,31 +268,20 @@ client.on(Events.MessageCreate, async message => {
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isButton()) return;
 
-  if (!interaction.customId.startsWith("arizu:")) {
-    return;
-  }
+  if (!interaction.customId.startsWith("arizu:")) return;
 
-  const parts = interaction.customId.split(":");
-  const [, action, ownerId, change] = parts;
+  const [, action, ownerId, change] =
+    interaction.customId.split(":");
 
-  if (
-    ownerId &&
-    interaction.user.id !== ownerId
-  ) {
+  if (ownerId && interaction.user.id !== ownerId) {
     return interaction.reply({
       content: "❄️ Bảng điều khiển này thuộc về người đã gọi lệnh.",
       ephemeral: true
     });
   }
 
-  // =========================
-  // VOLUME CONTROL
-  // =========================
-
   if (action === "volume") {
-    const player = client.lavalink.getPlayer(
-      interaction.guildId
-    );
+    const player = client.lavalink.getPlayer(interaction.guildId);
 
     if (!player) {
       return interaction.reply({
@@ -311,25 +290,18 @@ client.on(Events.InteractionCreate, async interaction => {
       });
     }
 
-    const current = Number(player.volume || 50);
+    const current = music.getQueue(interaction.guildId).volume;
 
     const next = change === "set50"
       ? 50
-      : Math.max(
-          0,
-          Math.min(100, current + Number(change || 0))
-        );
+      : Math.max(0, Math.min(100, current + Number(change || 0)));
 
     try {
-      await player.setVolume(next);
+      await music.setVolume(interaction.guildId, next);
 
-      const embed = EmbedBuilder.from(
-        interaction.message.embeds[0]
-      )
+      const embed = EmbedBuilder.from(interaction.message.embeds[0])
         .setTitle("❄️ ARIZU • VOLUME CONTROL")
-        .setDescription(
-          `🔊 Âm lượng hiện tại: **${next}%**`
-        )
+        .setDescription(`🔊 Âm lượng hiện tại: **${next}%**`)
         .setFooter({
           text: `ARIZU ICE • Volume: ${next}%`
         });
