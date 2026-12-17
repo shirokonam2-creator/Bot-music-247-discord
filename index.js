@@ -321,4 +321,27 @@ client.on(Events.InteractionCreate, async interaction => {
 // LOGIN
 // =========================
 
+client.lavalink = new LavalinkManager({
+  nodes: [
+    {
+      id: "arizu-lavalink",
+      host: process.env.LAVALINK_HOST,
+      port: Number(process.env.LAVALINK_PORT || 443),
+      authorization: process.env.LAVALINK_PASSWORD,
+      secure: process.env.LAVALINK_SECURE === "true"
+    }
+  ],
+
+  sendToShard: (guildId, payload) => {
+    client.guilds.cache.get(guildId)?.shard?.send(payload);
+  },
+
+  client: {
+    id: process.env.CLIENT_ID,
+    username: "Arizu"
+  },
+
+  autoSkip: false
+});
+
 client.login(process.env.DISCORD_TOKEN);
