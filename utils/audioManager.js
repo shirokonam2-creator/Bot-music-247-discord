@@ -1,94 +1,94 @@
 
-const path = require("node:path");
 const music = require("./musicManager");
 
 class AudioManager {
-  // =========================
-  // JOIN VOICE
-  // =========================
-
-  async join(guild, voiceChannel, textChannel = null) {
+  async join(guild, voiceChannel, textChannel) {
     return music.connect(guild, voiceChannel, textChannel);
   }
 
-  // =========================
-  // PLAY AUDIO
-  // =========================
-
-  async playFile(guild, voiceChannel, fileName, textChannel, requester) {
-    if (!fileName || path.basename(fileName) !== fileName) {
+  async playFile(
+    guild,
+    voiceChannel,
+    fileName,
+    textChannel,
+    requester
+  ) {
+    if (!fileName || fileName.includes("/") || fileName.includes("\\")) {
       throw new Error("Tên file không hợp lệ!");
     }
 
     if (!/\.(mp3|wav|ogg|flac)$/i.test(fileName)) {
-      throw new Error("Định dạng file không được hỗ trợ!");
+      throw new Error("File không được hỗ trợ!");
     }
 
     const baseURL = process.env.AUDIO_BASE_URL;
 
     if (!baseURL) {
-      throw new Error("Thiếu AUDIO_BASE_URL trong Environment!");
+      throw new Error("Thiếu AUDIO_BASE_URL!");
     }
 
-    let audioURL;
+    const url = `${baseURL.replace(/\/$/, "")}/${encodeURIComponent(fileName)}`;
+
+    return this.playUrl(
+      guild,
+      voiceChannel,
+      url,
+      textChannel,
+      requester,
+      fileName
+    );
+  }
+
+  async playUrl(
+    guild,
+    voiceChannel,
+    url,
+    textChannel,
+    requester,
+    fileName = null
+  ) {
+    let parsed;
 
     try {
-      const base = baseURL.endsWith("/")
-        ? baseURL
-        : `${baseURL}/`;
-
-      audioURL = new URL(
-        encodeURIComponent(fileName),
-        base
-      ).toString();
+      parsed = new URL(url);
     } catch {
-      throw new Error("AUDIO_BASE_URL không hợp lệ!");
+      throw new Error("URL âm thanh không hợp lệ!");
+    }
+
+    if (!["http:", "https:"].includes(parsed.protocol)) {
+      throw new Error("Chỉ hỗ trợ URL HTTP/HTTPS!");
     }
 
     const result = await music.addAudio(
       guild,
       voiceChannel,
-      audioURL,
-      textChannel,
-      requester
+      {
+        url: parsed.toString(),
+        fileName,
+        requester
+      },
+      textChannel
     );
 
     return {
-      type: "audio",
-      fileName,
-      title: `${fileName} <file music>`,
-      url: audioURL,
+      title: fileName
+        ? `${fileName} <file music>`
+        : `${parsed.hostname} <file music>`,
       track: result
     };
   }
-
-  // =========================
-  // LEAVE VOICE
-  // =========================
 
   async leave(guildId) {
     return music.destroy(guildId);
   }
 
-  // =========================
-  // SHARED VOLUME
-  // =========================
-
-  async setVolume(guildId, volume) {
+  setVolume(guildId, volume) {
     return music.setVolume(guildId, volume);
   }
 
-  // =========================
-  // SHARED EFFECT
-  // =========================
-
-  async setEffect(guildId, effect) {
+  setEffect(guildId, effect) {
     return music.setEffect(guildId, effect);
   }
-
-  // =========================
-  // QUEUE
-  // =========================
 
   getQueue(guildId) {
     return music.getQueue(guildId);
@@ -96,3 +96,4 @@ class AudioManager {
 }
 
 module.exports = new AudioManager();
+ 
