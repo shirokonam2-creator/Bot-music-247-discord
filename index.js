@@ -165,7 +165,12 @@ client.once(Events.ClientReady, async readyClient => {
 
   try {
     await client.lavalink.init({ ...readyClient.user });
-    console.log("❄️ ARIZU LAVALINK INITIALIZED");
+
+// Khởi tạo bộ quản lý nhạc ARIZU
+music.init(client);
+
+console.log("❄️ ARIZU LAVALINK INITIALIZED");
+console.log("🎵 ARIZU MUSIC ENGINE READY");
   } catch (error) {
     console.error("❌ Lavalink initialization error:", error);
   }
