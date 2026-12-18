@@ -119,12 +119,55 @@ async search(query) {
     return song;
   }
 
-  async addAudio(guild, voiceChannel, audioInfo, textChannel) {
-    const player = await this.connect(
-      guild,
-      voiceChannel,
-      textChannel
-    );
+   
+async addAudio(guild, voiceChannel, audioInfo, textChannel) {
+  if (!audioInfo?.url) {
+    throw new Error("Thiếu URL âm thanh!");
+  }
+
+  const parsed = new URL(audioInfo.url);
+
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    throw new Error("URL âm thanh không hợp lệ!");
+  }
+
+  const result = await this.client.lavalink.search({
+    query: parsed.toString(),
+    requester: null
+  });
+
+  if (!result?.tracks?.length) {
+    throw new Error("Lavalink không tải được file audio!");
+  }
+
+  const track = result.tracks[0];
+
+  const queue = this.getQueue(guild.id);
+
+  await this.connect(
+    guild,
+    voiceChannel,
+    textChannel
+  );
+
+  const song = {
+    type: "audio",
+    title: audioInfo.fileName || track.info.title,
+    duration: track.info.duration || 0,
+    thumbnail: track.info.artworkUrl || null,
+    track
+  };
+
+  queue.textChannel = textChannel;
+  queue.songs.push(song);
+
+  if (!queue.current) {
+    await this.start(guild.id);
+  }
+
+  return song;
+}
+
 
     const result = await this.client.lavalink.search({
       query: audioInfo.url,
