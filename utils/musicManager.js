@@ -277,28 +277,47 @@ class MusicManager {
   async applyEffect(guildId) {
     const queue = this.getQueue(guildId);
     const player = this.getPlayer(guildId);
+    const filters = player.filterManager;
 
-    const effects = {
-      normal: {},
-      nightcore: { timescale: { speed: 1.25, pitch: 1.25 } },
-      x1: { timescale: { speed: 1, pitch: 1 } },
-      x125: { timescale: { speed: 1.25 } },
-      x15: { timescale: { speed: 1.5 } },
-      x2: { timescale: { speed: 2 } },
-      vaporwave: { timescale: { speed: 0.8, pitch: 0.8 } },
-      "8d": { rotation: { rotationHz: 0.2 } },
-      bassboost: {
-        equalizer: [
+    if (!filters?.resetFilters) {
+      throw new Error("Lavalink filter manager không khả dụng.");
+    }
+
+    await filters.resetFilters();
+
+    switch (queue.effect) {
+      case "nightcore":
+        await filters.setSpeed(1.25);
+        await filters.setPitch(1.25);
+        break;
+      case "x125":
+        await filters.setSpeed(1.25);
+        break;
+      case "x15":
+        await filters.setSpeed(1.5);
+        break;
+      case "x2":
+        await filters.setSpeed(2);
+        break;
+      case "vaporwave":
+        await filters.setSpeed(0.8);
+        await filters.setPitch(0.8);
+        break;
+      case "8d":
+        await filters.toggleRotation(0.2);
+        break;
+      case "bassboost":
+        await filters.setEQ([
           { band: 0, gain: 0.3 },
           { band: 1, gain: 0.25 },
           { band: 2, gain: 0.2 }
-        ]
-      }
-    };
-
-    await player.filterManager.setFilters(
-      effects[queue.effect] || {}
-    );
+        ]);
+        break;
+      case "normal":
+      case "x1":
+      default:
+        break;
+    }
   }
 
   async setEffect(guildId, effect) {
