@@ -71,13 +71,36 @@ class MusicManager {
     }
 
     const isURL = /^https?:\/\//i.test(searchTerm);
-    const result = await node.search(
+    let result = await node.search(
       { query: isURL ? searchTerm : `ytsearch:${searchTerm}` },
       requester
     );
 
+    if (!isURL && !result?.tracks?.length) {
+      result = await node.search(
+        { query: `ytmsearch:${searchTerm}` },
+        requester
+      );
+    }
+
     if (!result?.tracks?.length) {
-      throw new Error("Không tìm thấy bài hát!");
+      const exception = result?.exception;
+
+      if (result?.loadType === "error" || exception) {
+        const detail = exception?.message || exception?.cause;
+        throw new Error(
+          detail
+            ? `Lavalink gặp lỗi khi tìm kiếm: ${String(detail)}`
+            : "Lavalink gặp lỗi khi tìm kiếm bài hát."
+        );
+      }
+
+      console.warn(
+        `ARIZU LAVALINK SEARCH EMPTY [${node.id}]: ${result?.loadType || "no response"}`
+      );
+      throw new Error(
+        "Không tìm thấy bài hát. Hãy thử tên khác hoặc kiểm tra YouTube plugin của Lavalink."
+      );
     }
 
     return result.tracks[0];
