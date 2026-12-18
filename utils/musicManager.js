@@ -56,10 +56,25 @@ class MusicManager {
     return player;
   }
 
-  async search(query) {
-    if (!query?.trim()) {
-      throw new Error("Bạn chưa nhập tên bài hát!");
-    }
+  
+async search(query) {
+  if (!query?.trim()) {
+    throw new Error("Bạn chưa nhập tên bài hát!");
+  }
+
+  const isURL = /^https?:\/\//i.test(query);
+
+  const result = await this.client.lavalink.search({
+    query: isURL ? query : `ytsearch:${query}`,
+    requester: null
+  });
+
+  if (!result?.tracks?.length) {
+    throw new Error("Không tìm thấy bài hát!");
+  }
+
+  return result.tracks[0];
+}
 
     const result = await this.client.lavalink.search({
       query: query.startsWith("http")
