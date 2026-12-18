@@ -71,39 +71,66 @@ class MusicManager {
     }
 
     const isURL = /^https?:\/\//i.test(searchTerm);
-    let result = await node.search(
-      { query: isURL ? searchTerm : `ytsearch:${searchTerm}` },
-      requester
-    );
+    const searches = isURL
+      ? [{ source: "URL", query: searchTerm }]
+      : [
+          { source: "YouTube", query: `ytsearch:${searchTerm}` },
+          { source: "YouTube Music", query: `ytmsearch:${searchTerm}` },
+          { source: "SoundCloud", query: `scsearch:${searchTerm}` }
+        ];
+    const failures = [];
 
-    if (!isURL && !result?.tracks?.length) {
-      result = await node.search(
-        { query: `ytmsearch:${searchTerm}` },
-        requester
-      );
-    }
+    for (const search of searches) {
+      try {
+        const result = await node.search(
+          { query: search.query },
+          requester
+        );
 
-    if (!result?.tracks?.length) {
-      const exception = result?.exception;
+        if (result?.tracks?.length) {
+          if (failures.length) {
+            console.warn(
+              `ARIZU LAVALINK SEARCH FALLBACK [${node.id}]: ${search.source} succeeded after ${failures.join("; ")}`
+            );
+          }
 
-      if (result?.loadType === "error" || exception) {
-        const detail = exception?.message || exception?.cause;
-        throw new Error(
-          detail
-            ? `Lavalink gặp lỗi khi tìm kiếm: ${String(detail)}`
-            : "Lavalink gặp lỗi khi tìm kiếm bài hát."
+          return result.tracks[0];
+        }
+
+        if (result?.loadType === "error" || result?.exception) {
+          const exception = result.exception;
+          const detail = [
+            exception?.message,
+            exception?.cause,
+            exception?.severity
+          ].filter(Boolean).join(" | ");
+
+          failures.push(
+            `${search.source}: ${detail || "Lavalink returned an error"}`
+          );
+        } else {
+          failures.push(`${search.source}: no tracks found`);
+        }
+      } catch (error) {
+        failures.push(
+          `${search.source}: ${String(error.message || error)}`
         );
       }
+    }
 
-      console.warn(
-        `ARIZU LAVALINK SEARCH EMPTY [${node.id}]: ${result?.loadType || "no response"}`
-      );
+    console.error(
+      `ARIZU LAVALINK SEARCH FAILED [${node.id}]: ${failures.join("; ")}`
+    );
+
+    if (isURL) {
       throw new Error(
-        "Không tìm thấy bài hát. Hãy thử tên khác hoặc kiểm tra YouTube plugin của Lavalink."
+        "Lavalink không tải được URL này. Nếu đây là link YouTube, hãy thử tìm bằng tên bài hát; YouTube có thể đang chặn máy chủ Lavalink."
       );
     }
 
-    return result.tracks[0];
+    throw new Error(
+      "Không tìm được bài trên YouTube hoặc SoundCloud. Hãy thử tên bài hát khác; nếu vẫn lỗi, kiểm tra log máy chủ Lavalink."
+    );
   }
 
   async add(guild, voiceChannel, query, textChannel, requester = null) {
