@@ -1,43 +1,20 @@
-
 server:
-  port: ${PORT:10000}
-  address: 0.0.0.0
+  port: 2333
+  address: 127.0.0.1
 
 lavalink:
-  plugins:
-    - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.2"
-      snapshot: false
-
   server:
-    password: "${LAVALINK_SERVER_PASSWORD}"
-
+    password: "arizu1209"
     sources:
       youtube: false
-      soundcloud: true
       bandcamp: true
+      soundcloud: true
       twitch: true
       vimeo: true
       http: true
       local: false
 
-    filters:
-      volume: true
-      equalizer: true
-      karaoke: true
-      timescale: true
-      tremolo: true
-      vibrato: true
-      distortion: true
-      rotation: true
-      channelMix: true
-
-plugins:
-  youtube:
-    enabled: true
-    allowSearch: true
-    allowDirectVideoIds: true
-    allowDirectPlaylistIds: true
-    clients:
-      - WEB
-      - ANDROID_VR
-      - MUSIC
+logging:
+  level:
+    root: INFO
+    lavalink: INFO
