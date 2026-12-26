@@ -15,7 +15,20 @@ Bot Discord dùng Node.js + Discord.js v14, prefix mặc định `arizu.`.
 - `arizu.help`
 - `arizu.ping`
 - `arizu.botinfo`
-- `arizu.volume` (giao diện mẫu; chưa điều khiển luồng nhạc thật)
+- `arizu.volume`
+- `arizu.play`
+- `arizu.pause`
+- `arizu.resume`
+- `arizu.skip`
+- `arizu.stop`
+- `arizu.queue`
+- `arizu.nowplaying`
+- `arizu.remove`
+- `arizu.clearqueue`
+- `arizu.loop`
+- `arizu.join`
+- `arizu.leave`
+- `arizu.play-audio`
 - `arizu.afk` (bản khung)
 - `arizu.maafk` (bản khung)
 - `arizu.timeout @thành_viên số_phút`
@@ -29,4 +42,4 @@ Bot Discord dùng Node.js + Discord.js v14, prefix mặc định `arizu.`.
 - Chỉ cấp quyền Discord mà bot thực sự cần.
 
 ## Lưu ý về tính năng
-Bộ mã này là nền tảng khởi đầu. Điều khiển âm lượng nhạc thực tế, phát nhạc, lưu mã AFK theo từng server và PostgreSQL chưa được tích hợp trong bản này.
+Bộ mã hỗ trợ phát nhạc, hàng đợi, lặp, tạm dừng, bỏ qua và điều khiển âm lượng qua Lavalink. Lưu mã AFK theo từng server và PostgreSQL chưa được tích hợp trong bản này.
